@@ -153,6 +153,12 @@ h1, h2, h3, h4 { font-family: 'Playfair Display', serif; font-weight: 400; }
     scrollbar-width: thin;
     scrollbar-color: var(--sand) transparent;
     padding-bottom: 8px;
+    min-height: calc(23vh + 8px); /* reserves space while the photos load */
+}
+.gallery-error {
+    margin: auto;
+    padding: 0 1rem;
+    text-align: center;
 }
 .gallery-carousel::-webkit-scrollbar { height: 4px; }
 .gallery-carousel::-webkit-scrollbar-track { background: transparent; }

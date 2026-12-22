@@ -1,5 +1,3 @@
-import PhotoSwipeLightbox from 'https://unpkg.com/photoswipe@5/dist/photoswipe-lightbox.esm.js';
-
 // Close navbar and then scroll to target (avoids timing issues on mobile)
 document.querySelectorAll('#main-nav .nav-link[href^="#"]').forEach(link => {
     link.addEventListener('click', e => {
@@ -60,8 +58,50 @@ document.getElementById('cookie-decline')?.addEventListener('click', () => {
     banner.hidden = true;
 });
 
-const pswpModule = () => import('https://unpkg.com/photoswipe@5/dist/photoswipe.esm.js');
+// ── Galleries: photos come from AWS, listed in gallery.json ──
+const THUMB_WIDTH = 400;
+const carousels = [...document.querySelectorAll('[data-gallery]')];
 
-['#gallery-grid', '#gallery-grid-gray', '#gallery-grid-black', '#gallery-grid-red', '#process-grid']
-    .filter(id => document.querySelector(id))
-    .forEach(id => new PhotoSwipeLightbox({ gallery: id, children: 'a', pswpModule }).init());
+function photoLink({ src, thumb, width, height }) {
+    const link = document.createElement('a');
+    link.href = `${PHOTOS_URL}/${src}`;
+    link.target = '_blank';
+    link.dataset.pswpWidth = width;
+    link.dataset.pswpHeight = height;
+
+    const img = document.createElement('img');
+    img.loading = 'lazy'; // must be set before src
+    img.alt = '';
+    img.width = THUMB_WIDTH;
+    img.height = Math.round(height * THUMB_WIDTH / width);
+    img.src = `${PHOTOS_URL}/${thumb}`;
+    link.append(img);
+    return link;
+}
+
+function showGalleryError(carousel) {
+    const message = document.createElement('p');
+    message.className = 'gallery-error text-muted';
+    message.textContent = GALLERY_ERROR;
+    carousel.replaceChildren(message);
+}
+
+async function loadGalleries() {
+    try {
+        const response = await fetch(`${PHOTOS_URL}/gallery.json`, { signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error(`gallery.json: HTTP ${response.status}`);
+        const { galleries } = await response.json();
+        carousels.forEach(el => el.replaceChildren(...galleries[el.dataset.gallery].map(photoLink)));
+    } catch (error) {
+        console.error(error);
+        carousels.forEach(showGalleryError);
+        return;
+    }
+
+    // Without PhotoSwipe the photos still show, and open in a new tab.
+    const { default: PhotoSwipeLightbox } = await import('https://unpkg.com/photoswipe@5/dist/photoswipe-lightbox.esm.js');
+    const pswpModule = () => import('https://unpkg.com/photoswipe@5/dist/photoswipe.esm.js');
+    carousels.forEach(gallery => new PhotoSwipeLightbox({ gallery, children: 'a', pswpModule }).init());
+}
+
+loadGalleries();
