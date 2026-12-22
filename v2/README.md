@@ -177,10 +177,9 @@ API Gateway and one Lambda serve the admin page and its data, in plain HTML and 
 
 ## To arrange
 
-Optional: a DNS name for the photos, such as `photos.artware.be`.
-
 Keep these at EasyHost, which manages the DNS:
 
 - the `admin` CNAME record, which points to the admin app
-- the `_ac4bc….admin` CNAME record, which AWS needs to renew the HTTPS certificate
+- the `photos` CNAME record, which points to the photos on CloudFront
+- the `_ac4bc….admin` and `_12d5c….photos` CNAME records, which AWS needs to renew the HTTPS certificates
 - DNSSEC off: an outdated key at the .be registry made the site unreachable for many visitors
