@@ -9,8 +9,8 @@
 | 3. Admin, viewing | Done: https://admin.artware.be, with Google login |
 | 4. Admin, upload | Done: with progress per photo |
 | 5. Admin, delete and restore | Done: deleted photos can be restored for 90 days |
-| 6. Handover | Next; the budget alarm and Dutch error messages are done, failure alerts are not |
-| 7. Clean up | Not started; the old photos and `add-slides.sh` are still in git |
+| 6. Handover | Done: Dutch error messages, budget alarm and failure alerts by email |
+| 7. Clean up | Planned for early 2027, once v2 has proven itself; the old photos and `add-slides.sh` are still in git |
 
 - **Adding and deleting photos:** in the admin app. `add-slides.sh` no longer changes the live site.
 - **Going back:** the tag `v1` marks the old site. `git revert -m 1 517b844` on `main` restores it, without the photos added or deleted in the admin app since.
