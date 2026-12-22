@@ -97,8 +97,8 @@ Not in the diagram:
 
 | CDK stack | Contains |
 |---|---|
-| `ArtwareStorage` | Bucket, CloudFront, photo processing, budget alarm |
-| `ArtwareAdmin` | API Gateway, admin app |
+| `ArtwareStorage` | Bucket, CloudFront, photo processing, budget and failure alerts |
+| `ArtwareAdmin` | API Gateway, admin app and its failure alert |
 | `ArtwareStorageTest` | The test environment |
 
 ## How it works
@@ -145,6 +145,10 @@ Everything runs in `eu-central-1` (Frankfurt). The one exception is the HTTPS ce
 ### Budget alarm
 
 $10 per month for the whole AWS account, with an email at 80% of actual spending and when the forecast exceeds 100%. The email address is a deploy parameter (`AlertEmail`) and is deliberately not in this repo.
+
+### Failure alerts
+
+An email goes to the same address as the budget alarm when processing a photo fails, or when someone gets an error in the admin app (`infra/lib/alarm.ts`). A file that isn't a readable photo doesn't count: the person sees that on screen. After the first deploy, AWS sends an email with a link to confirm the subscription.
 
 ### Hosting
 

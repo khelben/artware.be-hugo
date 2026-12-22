@@ -9,13 +9,16 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
 import type { Construct } from 'constructs';
 import * as path from 'node:path';
+import { addFailureAlarm } from './alarm';
 
 const SITE_ORIGINS = ['https://artware.be', 'https://www.artware.be', 'http://localhost:1313'];
 
 export interface StorageStackProps extends StackProps {
-  /** A disposable copy for testing: removed together with the stack, and without budget alarm. */
+  /** A disposable copy for testing: removed together with the stack, and without alerts. */
   test?: boolean;
   /** Address for the photos; without it, they only have the CloudFront address. */
   domain?: string;
@@ -27,6 +30,8 @@ export class StorageStack extends Stack {
   readonly photosUrl: string;
   readonly bucket: s3.Bucket;
   readonly distribution: cloudfront.Distribution;
+  /** Sends failure alerts by email. */
+  readonly alerts?: sns.Topic;
 
   constructor(scope: Construct, id: string, props: StorageStackProps) {
     super(scope, id, props);
@@ -79,8 +84,18 @@ export class StorageStack extends Stack {
       },
     });
 
-    if (!props.test) this.addBudgetAlarm();
-    this.addProcessor();
+    const processor = this.addProcessor();
+    if (!props.test) {
+      this.alerts = this.addAlerts();
+      addFailureAlarm(this, 'ProcessorAlarm', {
+        topic: this.alerts,
+        metric: processor.metricErrors(),
+        name: 'artware.be - photo processing failed',
+        description: 'Processing an uploaded photo failed. AWS tries again twice, so first check '
+          + 'whether the photo is in the gallery after all. If not, upload it again. '
+          + `Details: CloudWatch, log group ${processor.logGroup.logGroupName}.`,
+      });
+    }
 
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
     this.photosUrl = `https://${props.domain ?? distribution.distributionDomainName}`;
@@ -137,12 +152,14 @@ export class StorageStack extends Stack {
       },
       targets: [new targets.LambdaFunction(processor)],
     });
+    return processor;
   }
 
-  private addBudgetAlarm() {
+  /** The budget alarm, and the topic for failure alerts. */
+  private addAlerts() {
     // Parameters rather than constants, to keep the email address out of the repo.
     const alertEmail = new CfnParameter(this, 'AlertEmail', {
-      description: 'Email address that receives budget alerts',
+      description: 'Email address that receives budget and failure alerts',
       allowedPattern: '[^@\\s]+@[^@\\s]+\\.[^@\\s]+',
     });
     const monthlyBudget = new CfnParameter(this, 'MonthlyBudgetUsd', {
@@ -181,5 +198,9 @@ export class StorageStack extends Stack {
       ],
     });
 
+    // AWS first sends an email to confirm the subscription.
+    const topic = new sns.Topic(this, 'Alerts', { displayName: 'artware.be' });
+    topic.addSubscription(new EmailSubscription(alertEmail.valueAsString));
+    return topic;
   }
 }
