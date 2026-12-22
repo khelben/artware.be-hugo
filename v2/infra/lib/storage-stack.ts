@@ -2,41 +2,51 @@ import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Stack, type StackProp
 import * as budgets from 'aws-cdk-lib/aws-budgets';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
+import * as path from 'node:path';
 
 const SITE_ORIGINS = ['https://artware.be', 'https://www.artware.be', 'http://localhost:1313'];
 
+export interface StorageStackProps extends StackProps {
+  /** A disposable copy for testing: removed together with the stack, and without budget alarm. */
+  test?: boolean;
+  /** Websites from which the browser may upload. */
+  uploadOrigins: string[];
+}
+
 export class StorageStack extends Stack {
   readonly photosUrl: string;
+  readonly bucket: s3.Bucket;
+  readonly distribution: cloudfront.Distribution;
 
-  constructor(scope: Construct, id: string, props: StackProps) {
+  constructor(scope: Construct, id: string, props: StorageStackProps) {
     super(scope, id, props);
 
-    // Parameters rather than constants, to keep the email address out of the repo.
-    const alertEmail = new CfnParameter(this, 'AlertEmail', {
-      description: 'Email address that receives budget alerts',
-      allowedPattern: '[^@\\s]+@[^@\\s]+\\.[^@\\s]+',
-    });
-    const monthlyBudget = new CfnParameter(this, 'MonthlyBudgetUsd', {
-      type: 'Number',
-      description: 'Monthly budget in USD for the whole AWS account',
-      default: 10,
-      minValue: 1,
-    });
-
     // Only objects under public/ are reachable through CloudFront.
-    const bucket = new s3.Bucket(this, 'Photos', {
+    const bucket = this.bucket = new s3.Bucket(this, 'Photos', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       versioned: true,
-      removalPolicy: RemovalPolicy.RETAIN,
+      removalPolicy: props.test ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN,
+      autoDeleteObjects: props.test,
+      cors: [{ allowedOrigins: props.uploadOrigins, allowedMethods: [s3.HttpMethods.POST], allowedHeaders: ['*'] }],
       lifecycleRules: [
         {
           noncurrentVersionExpiration: Duration.days(90),
           abortIncompleteMultipartUploadAfter: Duration.days(7),
         },
+        // Originals, in case a photo has to be processed again.
+        { prefix: 'uploads/', expiration: Duration.days(30), noncurrentVersionExpiration: Duration.days(1) },
+        // Deleted photos, which can be restored until then.
+        { prefix: 'deleted/', expiration: Duration.days(90), noncurrentVersionExpiration: Duration.days(1) },
+        { prefix: 'status/', expiration: Duration.days(7), noncurrentVersionExpiration: Duration.days(1) },
       ],
     });
 
@@ -53,7 +63,7 @@ export class StorageStack extends Stack {
     });
 
     // Cache times come from each object's Cache-Control header: long for photos, short for gallery.json.
-    const distribution = new cloudfront.Distribution(this, 'Cdn', {
+    const distribution = this.distribution = new cloudfront.Distribution(this, 'Cdn', {
       comment: 'artware.be gallery photos',
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
@@ -63,6 +73,67 @@ export class StorageStack extends Stack {
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         responseHeadersPolicy: responseHeaders,
       },
+    });
+
+    if (!props.test) this.addBudgetAlarm();
+    this.addProcessor();
+
+    new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
+    this.photosUrl = `https://${distribution.distributionDomainName}`;
+    new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
+    new CfnOutput(this, 'PhotoBaseUrl', { value: this.photosUrl });
+  }
+
+  /** Processes each photo that lands in uploads/. Build it first with v2/processor/build.sh. */
+  private addProcessor() {
+    const processor = new lambda.Function(this, 'Processor', {
+      description: 'Processes uploaded photos for artware.be',
+      runtime: lambda.Runtime.PYTHON_3_13,
+      architecture: lambda.Architecture.ARM_64,
+      handler: 'main.handler',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../../processor/build')),
+      memorySize: 2048,
+      timeout: Duration.minutes(1),
+      environment: { BUCKET: this.bucket.bucketName },
+      logGroup: new logs.LogGroup(this, 'ProcessorLogs', {
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+    });
+    const objects = (...prefixes: string[]) => prefixes.map(prefix => this.bucket.arnForObjects(prefix));
+    processor.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:GetObject'],
+      resources: objects('uploads/*', 'public/gallery.json'),
+    }));
+    processor.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:PutObject'],
+      resources: objects('public/photos/*', 'public/thumbs/*', 'public/gallery.json', 'status/*'),
+    }));
+
+    // Set directly, because CDK's own option adds an extra Lambda just to switch this on.
+    (this.bucket.node.defaultChild as s3.CfnBucket).addPropertyOverride(
+      'NotificationConfiguration.EventBridgeConfiguration.EventBridgeEnabled', true);
+    new events.Rule(this, 'PhotoUploaded', {
+      eventPattern: {
+        source: ['aws.s3'],
+        detailType: ['Object Created'],
+        detail: { bucket: { name: [this.bucket.bucketName] }, object: { key: [{ prefix: 'uploads/' }] } },
+      },
+      targets: [new targets.LambdaFunction(processor)],
+    });
+  }
+
+  private addBudgetAlarm() {
+    // Parameters rather than constants, to keep the email address out of the repo.
+    const alertEmail = new CfnParameter(this, 'AlertEmail', {
+      description: 'Email address that receives budget alerts',
+      allowedPattern: '[^@\\s]+@[^@\\s]+\\.[^@\\s]+',
+    });
+    const monthlyBudget = new CfnParameter(this, 'MonthlyBudgetUsd', {
+      type: 'Number',
+      description: 'Monthly budget in USD for the whole AWS account',
+      default: 10,
+      minValue: 1,
     });
 
     const subscribers = [{ subscriptionType: 'EMAIL', address: alertEmail.valueAsString }];
@@ -94,8 +165,5 @@ export class StorageStack extends Stack {
       ],
     });
 
-    new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
-    this.photosUrl = `https://${distribution.distributionDomainName}`;
-    new CfnOutput(this, 'PhotoBaseUrl', { value: this.photosUrl });
   }
 }

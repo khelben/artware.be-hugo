@@ -1,4 +1,5 @@
 """Admin app for the artware.be galleries: one Lambda behind an API Gateway HTTP API."""
+import base64
 import json
 import os
 import urllib.request
@@ -12,7 +13,10 @@ STATIC = Path(__file__).resolve().parent / "static"
 ASSETS = {
     "/app.css": "text/css; charset=utf-8",
     "/app.js": "text/javascript; charset=utf-8",
+    "/upload.js": "text/javascript; charset=utf-8",
 }
+GALLERIES = {"process", "witteklei", "grijzeklei", "zwarteklei", "rodeklei"}
+MAX_PHOTOS = 50  # per batch
 LOGIN_MESSAGES = {
     "denied": "Dit account heeft geen toegang. Kies een ander account.",
     "cancelled": "Het aanmelden is geannuleerd.",
@@ -29,6 +33,8 @@ class Config:
     google_client_secret: str
     session_key: bytes
     allowed_domain: str
+    storage: object = None  # without it the app is read-only
+    environment: str = ""  # shown at the top of every page, e.g. TEST
 
     def __post_init__(self):
         if len(self.session_key) < 32:
@@ -37,7 +43,9 @@ class Config:
 
 def load_config():
     """Read the Lambda settings; the secrets come from SSM Parameter Store."""
-    import boto3  # part of the Lambda runtime, not needed locally
+    # Part of the Lambda runtime; not needed for local use without AWS.
+    import boto3
+    from storage import Storage
 
     names = [os.environ["GOOGLE_CLIENT_SECRET_PARAM"], os.environ["SESSION_KEY_PARAM"]]
     found = boto3.client("ssm").get_parameters(Names=names, WithDecryption=True)["Parameters"]
@@ -49,17 +57,21 @@ def load_config():
         google_client_secret=secret[names[0]],
         session_key=secret[names[1]].encode(),
         allowed_domain=os.environ["ALLOWED_DOMAIN"],
+        storage=Storage(
+            os.environ["BUCKET"], os.environ["AWS_REGION"], os.environ["DISTRIBUTION_ID"]
+        ),
     )
 
 
 def respond(config, status, body="", content_type="text/plain; charset=utf-8", headers=None, cookies=()):
+    bucket_url = config.storage.url if config.storage else ""
     csp = "; ".join([
         "default-src 'none'",
-        f"img-src {config.photos_url} data:",
+        f"img-src {config.photos_url} data: blob: {bucket_url}".strip(),
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
         "script-src 'self'",
-        "connect-src 'self'",
+        f"connect-src 'self' {bucket_url}".strip(),
         "form-action 'self'",
         "base-uri 'none'",
         "frame-ancestors 'none'",
@@ -91,9 +103,67 @@ def page(config, name, **values):
     return respond(config, 200, html, "text/html; charset=utf-8")
 
 
+def json_response(config, status, data=None):
+    return respond(config, status, json.dumps(data or {}), "application/json")
+
+
+def json_body(event):
+    body = event.get("body") or ""
+    return json.loads(base64.b64decode(body) if event.get("isBase64Encoded") else body)
+
+
 def fetch_galleries(config):
+    if config.storage:
+        return config.storage.galleries()
     with urllib.request.urlopen(f"{config.photos_url}/gallery.json", timeout=8) as response:
         return json.load(response)["galleries"]
+
+
+def start_uploads(event, config):
+    try:
+        body = json_body(event)
+        gallery, count = body["gallery"], body["count"]
+    except (KeyError, TypeError, ValueError):
+        return json_response(config, 400)
+    if not isinstance(gallery, str) or gallery not in GALLERIES or type(count) is not int or not 1 <= count <= MAX_PHOTOS:
+        return json_response(config, 400)
+    return json_response(config, 200, {"uploads": config.storage.create_uploads(gallery, count)})
+
+
+def upload_statuses(query, config):
+    from storage import UPLOAD_ID
+
+    ids = query.get("ids", "").split(",")
+    if len(ids) > MAX_PHOTOS or not all(UPLOAD_ID.fullmatch(i) for i in ids):
+        return json_response(config, 400)
+    return json_response(config, 200, {"statuses": config.storage.statuses(ids)})
+
+
+def is_photo(name, photo_id):
+    from storage import PHOTO_ID
+
+    return (
+        isinstance(name, str) and name in GALLERIES
+        and isinstance(photo_id, str) and PHOTO_ID.fullmatch(photo_id) is not None
+    )
+
+
+def change_photo(event, config, user, action):
+    try:
+        body = json_body(event)
+        name, photo_id = body["gallery"], body["id"]
+    except (KeyError, TypeError, ValueError):
+        return json_response(config, 400)
+    if not is_photo(name, photo_id):
+        return json_response(config, 400)
+    if action == "delete":
+        galleries = config.storage.delete(name, photo_id, user)
+    else:
+        galleries = config.storage.restore(name, photo_id)
+        if galleries is None:
+            return json_response(config, 404)
+    print(f"{action} {name}/{photo_id} by {user}")
+    return json_response(config, 200, {"galleries": galleries})
 
 
 def current_user(config, cookies):
@@ -139,18 +209,36 @@ def handle(event, config):
 
     if route == "GET /":
         if user:
-            return page(config, "app.html", user=user, photos_url=config.photos_url)
+            return page(
+                config, "app.html", user=user, photos_url=config.photos_url,
+                environment=config.environment, can_edit="yes" if config.storage else "",
+            )
         return page(config, "login.html", message=LOGIN_MESSAGES.get(query.get("login"), ""))
 
+    if path.startswith("/api/") and not user:
+        return json_response(config, 401)
+
+    if route == "POST /api/uploads" and config.storage:
+        return start_uploads(event, config)
+
+    if route == "GET /api/uploads" and config.storage:
+        return upload_statuses(query, config)
+
+    if route in ("POST /api/delete", "POST /api/restore") and config.storage:
+        return change_photo(event, config, user, path.rpartition("/")[2])
+
+    if route == "GET /api/deleted" and config.storage:
+        if query.get("gallery") not in GALLERIES:
+            return json_response(config, 400)
+        return json_response(config, 200, {"photos": config.storage.deleted(query["gallery"])})
+
     if route == "GET /api/galleries":
-        if not user:
-            return respond(config, 401, "{}", "application/json")
         try:
             galleries = fetch_galleries(config)
         except (OSError, KeyError, ValueError) as error:
             print(f"Could not read gallery.json: {error!r}")
-            return respond(config, 502, "{}", "application/json")
-        return respond(config, 200, json.dumps({"galleries": galleries}), "application/json")
+            return json_response(config, 502)
+        return json_response(config, 200, {"galleries": galleries})
 
     return respond(config, 404, "Not found")
 

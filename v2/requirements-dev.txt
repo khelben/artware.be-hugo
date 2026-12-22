@@ -1,0 +1,4 @@
+# For the tests, and for running the admin app against the test environment:
+#   python3 -m venv v2/.venv && v2/.venv/bin/pip install -r v2/requirements-dev.txt
+-r processor/requirements.txt
+boto3==1.45.6

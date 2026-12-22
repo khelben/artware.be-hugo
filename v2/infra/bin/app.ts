@@ -1,5 +1,5 @@
 import { App, Tags } from 'aws-cdk-lib';
-import { AdminStack } from '../lib/admin-stack';
+import { AdminStack, DOMAIN } from '../lib/admin-stack';
 import { StorageStack } from '../lib/storage-stack';
 
 const app = new App();
@@ -11,12 +11,23 @@ const storage = new StorageStack(app, 'ArtwareStorage', {
   description: 'artware.be gallery photos: S3 bucket, CloudFront and budget alarm',
   env,
   terminationProtection: true,
+  uploadOrigins: [`https://${DOMAIN}`],
 });
 
 new AdminStack(app, 'ArtwareAdmin', {
   description: 'artware.be admin app: Lambda, HTTP API and custom domain',
   env,
   photosUrl: storage.photosUrl,
+  bucket: storage.bucket,
+  distribution: storage.distribution,
+});
+
+// Separate copy for trying out changes, used by `dev_server.py --test`.
+new StorageStack(app, 'ArtwareStorageTest', {
+  description: 'TEST copy of the artware.be gallery photos',
+  env,
+  test: true,
+  uploadOrigins: ['*'], // uploading still requires a signed link
 });
 
 Tags.of(app).add('project', 'artware');

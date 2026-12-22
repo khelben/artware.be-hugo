@@ -2,13 +2,15 @@ import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Stack, type StackProp
 import * as apigw from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
+import type * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
+import type * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 import * as path from 'node:path';
 
-const DOMAIN = 'admin.artware.be';
+export const DOMAIN = 'admin.artware.be';
 
 // Created by hand, so the values never pass through this code or CloudFormation.
 const CLIENT_SECRET_PARAM = '/artware/admin/google-client-secret';
@@ -16,6 +18,8 @@ const SESSION_KEY_PARAM = '/artware/admin/session-key';
 
 export interface AdminStackProps extends StackProps {
   photosUrl: string;
+  bucket: s3.IBucket;
+  distribution: cloudfront.IDistribution;
 }
 
 export class AdminStack extends Stack {
@@ -53,6 +57,8 @@ export class AdminStack extends Stack {
       environment: {
         BASE_URL: `https://${DOMAIN}`,
         PHOTOS_URL: props.photosUrl,
+        BUCKET: props.bucket.bucketName,
+        DISTRIBUTION_ID: props.distribution.distributionId,
         GOOGLE_CLIENT_ID: clientId.valueAsString,
         ALLOWED_DOMAIN: allowedDomain.valueAsString,
         GOOGLE_CLIENT_SECRET_PARAM: CLIENT_SECRET_PARAM,
@@ -63,6 +69,28 @@ export class AdminStack extends Stack {
       actions: ['ssm:GetParameters'],
       resources: [CLIENT_SECRET_PARAM, SESSION_KEY_PARAM].map(name =>
         this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: name.slice(1) })),
+    }));
+
+    const objects = (...keys: string[]) => keys.map(key => props.bucket.arnForObjects(key));
+    const photos = ['public/photos/*', 'public/thumbs/*', 'deleted/*'];
+    app.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:GetObject'],
+      resources: objects(...photos, 'public/gallery.json', 'status/*'),
+    }));
+    app.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:PutObject'],
+      resources: objects(...photos, 'public/gallery.json', 'uploads/*'),
+    }));
+    // The bucket keeps old versions, so this can always be undone for 90 days.
+    app.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:DeleteObject'],
+      resources: objects(...photos),
+    }));
+    props.distribution.grantCreateInvalidation(app);
+    // Without this, S3 answers "access denied" instead of "not found" for a missing status.
+    app.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:ListBucket'],
+      resources: [props.bucket.bucketArn],
     }));
 
     const domain = new apigw.DomainName(this, 'Domain', {
