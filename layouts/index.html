@@ -145,7 +145,7 @@
 
     {{ if .Site.Params.gaID }}
     <script>
-        window.GA_ID = {{ .Site.Params.gaID | jsonify }};
+        window.GA_ID = {{ .Site.Params.gaID }};
     </script>
     {{ end }}
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
