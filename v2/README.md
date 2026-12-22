@@ -132,7 +132,11 @@ The command prints how to run a local copy of the website with the test photos. 
 
 Deleting removes the photo from `gallery.json` and moves its files to the private `deleted/` folder, so its own web address stops working too. Each gallery has a list of deleted photos, from which a photo can be put back in its old position. S3 removes deleted photos for good after 90 days.
 
-The position follows from the photo's id, which sorts by age. If manual reordering is ever added, the position has to be stored instead.
+The position follows from the photo's id, which sorts by age. In a gallery that was sorted by hand, the photo returns next to its old neighbor; `record.json` keeps the order at the time of deleting.
+
+### Changing the order
+
+"Volgorde wijzigen" lets you tap a photo and then one of the slots that open up between the photos; "Vooraan zetten" is on each enlarged photo. Saving rewrites the order in `gallery.json`. Photos added or deleted by someone else in the meantime are kept as they are. If two people sort the same gallery, the last one to save wins. New photos still go first, and last in `process`.
 
 ### Login
 
@@ -175,7 +179,7 @@ API Gateway and one Lambda serve the admin page and its data, in plain HTML and 
 ## Open questions
 
 1. ~~Does the other person have a Workspace account?~~ Yes, so the Google OAuth app can be "Internal".
-2. Are reordering, captions or moving photos between galleries wanted later?
+2. Are captions or moving photos between galleries wanted later?
 3. Should they manage all five galleries, including `process` and `rodeklei`?
 4. ~~Which AWS account?~~ Decided: the owner's existing account (ID deliberately not in this repo).
 

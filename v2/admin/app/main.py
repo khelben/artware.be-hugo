@@ -20,6 +20,7 @@ ASSETS = {
 BOOTSTRAP = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
 GALLERIES = {"process", "witteklei", "grijzeklei", "zwarteklei", "rodeklei"}
 MAX_PHOTOS = 50  # per batch
+MAX_ORDER = 2000  # photos in one gallery
 LOGIN_MESSAGES = {
     "denied": "Dit account heeft geen toegang. Kies een ander account.",
     "cancelled": "Het aanmelden is geannuleerd.",
@@ -169,6 +170,21 @@ def change_photo(event, config, user, action):
     return json_response(config, 200, {"galleries": galleries})
 
 
+def reorder_photos(event, config, user):
+    try:
+        body = json_body(event)
+        name, ids = body["gallery"], body["ids"]
+    except (KeyError, TypeError, ValueError):
+        return json_response(config, 400)
+    if not isinstance(ids, list) or not 1 <= len(ids) <= MAX_ORDER or not all(is_photo(name, i) for i in ids):
+        return json_response(config, 400)
+    if len(set(ids)) != len(ids):
+        return json_response(config, 400)
+    galleries = config.storage.reorder(name, ids)
+    print(f"reorder {name} by {user}")
+    return json_response(config, 200, {"galleries": galleries})
+
+
 def current_user(config, cookies):
     session = auth.unsign(config.session_key, "session", cookies.get(auth.SESSION_COOKIE))
     return session["email"] if session else None
@@ -229,6 +245,9 @@ def handle(event, config):
 
     if route == "GET /api/uploads" and config.storage:
         return upload_statuses(query, config)
+
+    if route == "POST /api/order" and config.storage:
+        return reorder_photos(event, config, user)
 
     if route in ("POST /api/delete", "POST /api/restore") and config.storage:
         return change_photo(event, config, user, path.rpartition("/")[2])
