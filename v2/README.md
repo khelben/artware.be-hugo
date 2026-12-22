@@ -1,6 +1,6 @@
 # artware.be v2: photos on AWS, managed through a web admin
 
-Status: design agreed on 2026-12-22, steps 1 (storage) and 2 (website) are live. Step 3 (admin, viewing) is being built in `admin/`; to try it, run `python3 v2/admin/dev_server.py`.
+Status: steps 1 (storage), 2 (website) and 3 (admin, viewing, at https://admin.artware.be) are live. Next is step 4, upload. To run the admin app locally, use `python3 v2/admin/dev_server.py`.
 
 ## Goal
 
