@@ -1,0 +1,99 @@
+# artware.be v2: photos on AWS, managed through a web admin
+
+Status: design agreed on 2026-12-22, step 1 code written (`infra/`, `migration/`), nothing deployed yet.
+
+## Goal
+
+Let someone other than the site owner manage the gallery photos from a phone: view, upload and delete. Login uses Google accounts from the owner's Google Workspace domain.
+
+## Decision
+
+Photos move out of git to AWS, and the website loads them directly from there. Hugo and GitHub Pages keep serving the site itself (texts, hero image, styling).
+
+```
+Admin app (admin.artware.be) ──> Lambda ──> S3: photos, thumbnails, gallery.json
+                                                     │
+Visitor ──> artware.be (GitHub Pages) ──────> CloudFront
+```
+
+- `gallery.json` lists the photos per gallery, in display order. The website and the admin app both use it.
+- A photo change needs no git commit and no site build, so it is live within seconds.
+
+### Alternatives considered
+
+| Option | Why not |
+|---|---|
+| Admin app that commits photos to git | Each change waits minutes for a deploy; git history keeps growing; needs GitHub access |
+| Photos in S3, fetched during the Hugo build | Still has the slow publishing step |
+| Shared Google Drive folders, synced to the site | Less tailored, no "published" feedback, delayed by the sync interval |
+| Git-based CMS (Decap, Sveltia) | Normally expects a GitHub login; no watermarking |
+
+### Trade-offs accepted
+
+- Galleries are filled in by JavaScript: photos appear slightly later and may be indexed less reliably by Google Images.
+- If AWS has an outage, the texts stay up but the galleries are empty.
+- Git is no longer the backup for photos (see Delete and restore).
+
+## How it works
+
+### Viewing
+
+A list of galleries with photo counts, then a thumbnail grid in the same order as the website. Tapping a photo enlarges it.
+
+### Upload
+
+1. The person picks a gallery and one or more photos.
+2. The browser uploads straight to a private S3 location through short-lived links.
+3. The Lambda fixes the rotation, limits the size, adds the watermark, makes a thumbnail and updates `gallery.json`.
+
+Progress shown: upload (real progress bar per photo) → processing ("3 of 5") → live. The page must stay open during the upload only. If one photo fails, the others continue.
+
+### Delete and restore
+
+Deleting removes the photo from `gallery.json` but keeps the file for a while (proposal: 90 days), so it can be restored. S3 versioning protects against mistakes.
+
+### Login (proposal)
+
+Google Sign-In directly, without Cognito. The Lambda checks the account against an email allowlist and sets a secure session cookie (about 7 days). The allowlist is checked on every request, so removing someone takes effect immediately.
+
+### Region
+
+Everything runs in `eu-central-1` (Frankfurt). The one exception is the HTTPS certificate for a custom photo domain on CloudFront, which AWS requires in `us-east-1`.
+
+### Budget alarm
+
+$10 per month for the whole AWS account, with an email at 80% of actual spending and when the forecast exceeds 100%. The email address is a deploy parameter (`AlertEmail`) and is deliberately not in this repo.
+
+### Hosting (proposal)
+
+API Gateway and one Lambda serve the admin page and its data, in plain HTML and a little JavaScript. Infrastructure as code with CDK or SAM. Expected cost: cents per month.
+
+## Build order
+
+1. **Storage:** set up S3 and CloudFront; copy the 126 existing photos as they are (already watermarked, so do not watermark again).
+2. **Website:** load the galleries from AWS; keep the photos in git until this has proven itself.
+3. **Admin, viewing:** Google login and the gallery grid.
+4. **Admin, upload:** with progress.
+5. **Admin, delete and restore.**
+6. **Handover:** Dutch error messages, failure alerts, budget alarm.
+7. **Clean up:** remove the gallery photos and `add-slides.sh` from the repo. Rewriting git history to shrink `.git` (158 MB) is optional.
+
+## Points to watch
+
+- `add-slides.sh` ignores EXIF rotation and does not accept HEIC. The new processing must handle both, as phone photos need it.
+- PhotoSwipe needs each photo's width and height, so `gallery.json` must include them.
+- Today the clay galleries show the newest photo first, while `process` shows the oldest first. Keep this.
+- `gallery.json` needs a short cache time, and simultaneous updates must not overwrite each other.
+- The website and CloudFront are on different domains, so CORS must allow `artware.be` and local development.
+
+## Open questions
+
+1. Does the other person have, or can they get, an account in the Workspace domain? If not, the Google OAuth app must be "External".
+2. Are reordering, captions or moving photos between galleries wanted later?
+3. Should they manage all five galleries, including `process` and `rodeklei`?
+4. ~~Which AWS account?~~ Decided: the owner's existing account (ID deliberately not in this repo).
+
+## To arrange
+
+- Before step 1: AWS account access, and optionally a DNS name for the photos.
+- Before step 3: a Google OAuth client in the Workspace, and a DNS record for `admin.artware.be`.
