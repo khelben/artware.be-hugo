@@ -16,6 +16,8 @@ const canEdit = document.body.dataset.canEdit === 'yes';
 const DELETED = 'verwijderd';
 
 let galleries = null;
+let changes = 0; // counts deletes and restores, see refresh()
+let latestRefresh = 0;
 let shown = null; // what is on screen: { name, deleted }; an empty name is the overview
 
 function element(tag, properties = {}, ...children) {
@@ -93,6 +95,7 @@ function render() {
         if (!firstRender) {
             scrollTo(0, 0);
             byId('title').focus({ preventScroll: true });
+            refresh();
         }
     }
 
@@ -117,6 +120,7 @@ async function change(action, name, id) {
         body: JSON.stringify({ gallery: name, id }),
     });
     ({ galleries } = await readJson(response));
+    changes += 1;
 }
 
 function offerDelete(photo) {
@@ -231,6 +235,27 @@ function loadError(retry) {
 
 const fetchGalleries = async () => (await readJson(await fetch('/api/galleries'))).galleries;
 
+// Pick up changes made elsewhere, without making anyone wait: the known photos stay on
+// screen until the latest list is in.
+async function refresh() {
+    if (!galleries) return;
+    latestRefresh += 1;
+    const turn = latestRefresh;
+    const changesBefore = changes;
+    let latest;
+    try {
+        latest = await fetchGalleries();
+    } catch (error) {
+        console.error(error); // keep showing what we have
+        return;
+    }
+    // Outdated by a newer refresh, or by a delete or restore in the meantime.
+    if (turn !== latestRefresh || changes !== changesBefore) return;
+    if (JSON.stringify(latest) === JSON.stringify(galleries)) return;
+    galleries = latest;
+    if (!shown.deleted) draw();
+}
+
 async function load() {
     content.replaceChildren(element('p', { className: 'notice', textContent: "Foto's laden…" }));
     try {
@@ -248,14 +273,7 @@ const uploader = createUploader({
     element,
     countText,
     onActiveChange: updateAddButton,
-    async onLive() {
-        try {
-            galleries = await fetchGalleries();
-            if (!shown.deleted) draw();
-        } catch (error) {
-            console.error(error); // the photos are live; the list updates on the next visit
-        }
-    },
+    onLive: refresh,
 });
 byId('add').addEventListener('click', () => byId('files').click());
 byId('files').addEventListener('change', event => {
@@ -272,4 +290,6 @@ viewer.addEventListener('close', () => {
     if (location.hash.includes('/') && !shown.deleted) history.replaceState(null, '', `#${shown.name}`);
 });
 addEventListener('hashchange', render);
+// Coming back to the app on a phone usually doesn't reload the page.
+document.addEventListener('visibilitychange', () => document.hidden || refresh());
 load();
