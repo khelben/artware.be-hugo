@@ -29,7 +29,7 @@ import auth
 import main
 
 USER = "lokaal@example.com"
-LIVE_PHOTOS_URL = "https://dm0b5n9sfoxwu.cloudfront.net"
+LIVE_PHOTOS_URL = "https://photos.artware.be"
 REGION = "eu-central-1"
 LOCAL_SETTINGS = Path(__file__).resolve().parent / "local.json"
 FAKE_LOGIN = {

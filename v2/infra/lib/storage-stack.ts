@@ -1,5 +1,6 @@
 import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import * as budgets from 'aws-cdk-lib/aws-budgets';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as events from 'aws-cdk-lib/aws-events';
@@ -16,6 +17,8 @@ const SITE_ORIGINS = ['https://artware.be', 'https://www.artware.be', 'http://lo
 export interface StorageStackProps extends StackProps {
   /** A disposable copy for testing: removed together with the stack, and without budget alarm. */
   test?: boolean;
+  /** Address for the photos; without it, they only have the CloudFront address. */
+  domain?: string;
   /** Websites from which the browser may upload. */
   uploadOrigins: string[];
 }
@@ -67,6 +70,7 @@ export class StorageStack extends Stack {
       comment: 'artware.be gallery photos',
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+      ...(props.domain && { domainNames: [props.domain], certificate: this.certificate(props.domain) }),
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(bucket, { originPath: '/public' }),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -79,9 +83,21 @@ export class StorageStack extends Stack {
     this.addProcessor();
 
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
-    this.photosUrl = `https://${distribution.distributionDomainName}`;
+    this.photosUrl = `https://${props.domain ?? distribution.distributionDomainName}`;
+    // Used by ArtwareAdmin before photos.artware.be existed. Removing an export in the same
+    // deploy as its last use fails, so it can only go once ArtwareAdmin uses the new address.
+    if (props.domain) this.exportValue(distribution.distributionDomainName);
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'PhotoBaseUrl', { value: this.photosUrl });
+  }
+
+  /** Requested separately: it needs a DNS record at EasyHost, which would block a deploy. */
+  private certificate(domain: string) {
+    const arn = new CfnParameter(this, 'PhotosCertificateArn', {
+      description: `Issued ACM certificate for ${domain}, in us-east-1 as CloudFront requires`,
+      allowedPattern: 'arn:aws:acm:us-east-1:.+',
+    });
+    return acm.Certificate.fromCertificateArn(this, 'PhotosCertificate', arn.valueAsString);
   }
 
   /** Processes each photo that lands in uploads/. Build it first with v2/processor/build.sh. */

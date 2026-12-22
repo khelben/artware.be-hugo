@@ -11,6 +11,7 @@ const storage = new StorageStack(app, 'ArtwareStorage', {
   description: 'artware.be gallery photos: S3 bucket, CloudFront and budget alarm',
   env,
   terminationProtection: true,
+  domain: 'photos.artware.be',
   uploadOrigins: [`https://${DOMAIN}`],
 });
 
