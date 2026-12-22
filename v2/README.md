@@ -48,6 +48,59 @@ Visitor ──> artware.be (GitHub Pages) ──────> CloudFront
 - If AWS has an outage, the texts stay up but the galleries are empty.
 - Git is no longer the backup for photos (see Delete and restore).
 
+## Infrastructure
+
+```mermaid
+flowchart LR
+    manager(["Photo manager<br/>on a phone"])
+    google["Google login"]
+    visitor(["Visitor"])
+
+    subgraph aws["AWS, eu-central-1"]
+        api["API Gateway<br/>admin.artware.be"]
+        admin["Lambda<br/>admin app"]
+        uploads[("S3: uploads/<br/>originals, 30 days")]
+        processor["Lambda<br/>photo processing"]
+        deleted[("S3: deleted/<br/>90 days")]
+        public[("S3: public/<br/>photos, thumbnails,<br/>gallery.json")]
+        cdn["CloudFront<br/>photos.artware.be"]
+    end
+
+    subgraph github["GitHub"]
+        repo["Repository<br/>main branch"]
+        pages["GitHub Pages<br/>artware.be"]
+    end
+
+    manager -->|"1. manage"| api --> admin
+    admin <-->|"check login"| google
+    manager -->|"2. upload"| uploads
+    uploads -->|"EventBridge"| processor
+    processor -->|"add"| public
+    admin -->|"delete, restore"| public
+    admin <--> deleted
+    public --> cdn
+    cdn -->|"photos"| visitor
+    repo -->|"Hugo build"| pages
+    pages -->|"website"| visitor
+```
+
+The arrows follow a photo from the phone to the visitor. The three S3 folders are in one private bucket; only `public/` is reachable, through CloudFront. For an upload, the admin app first hands out a signed link (1), with which the phone sends the photo straight to S3 (2).
+
+Not in the diagram:
+
+- **Login secrets:** in SSM Parameter Store, readable only by the admin app.
+- **`status/` in the bucket:** the result of each upload, which the admin app reads to show the progress. Kept for 7 days.
+- **DNS:** managed at EasyHost, see To arrange.
+- **Certificates:** in AWS Certificate Manager; the one for `photos.artware.be` is in `us-east-1`.
+- **Logs and budget:** CloudWatch keeps logs for a month, and AWS Budgets sends the cost alerts.
+- **Test environment:** a separate copy of the bucket, CloudFront and photo processing. Its admin app runs on your own computer.
+
+| CDK stack | Contains |
+|---|---|
+| `ArtwareStorage` | Bucket, CloudFront, photo processing, budget alarm |
+| `ArtwareAdmin` | API Gateway, admin app |
+| `ArtwareStorageTest` | The test environment |
+
 ## How it works
 
 ### Viewing
