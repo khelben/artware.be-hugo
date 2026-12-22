@@ -7,13 +7,13 @@
 | 1. Storage | Done: S3, CloudFront and the budget alarm are live, with all 126 photos |
 | 2. Website | Done: artware.be loads its galleries from AWS |
 | 3. Admin, viewing | Done: https://admin.artware.be, with Google login |
-| 4. Admin, upload | Built and running in the test environment; not on production yet |
-| 5. Admin, delete and restore | Built and running in the test environment; not on production yet |
-| 6. Handover | Not started, except the budget alarm |
+| 4. Admin, upload | Done: with progress per photo |
+| 5. Admin, delete and restore | Done: deleted photos can be restored for 90 days |
+| 6. Handover | Next; the budget alarm and Dutch error messages are done, failure alerts are not |
 | 7. Clean up | Not started; the old photos and `add-slides.sh` are still in git |
 
-- **Adding photos:** not possible in the admin app until step 4. `add-slides.sh` no longer changes the live site.
-- **Going back:** the tag `v1` marks the old site. `git revert -m 1 517b844` on `main` restores it.
+- **Adding and deleting photos:** in the admin app. `add-slides.sh` no longer changes the live site.
+- **Going back:** the tag `v1` marks the old site. `git revert -m 1 517b844` on `main` restores it, without the photos added or deleted in the admin app since.
 - **Running the admin app locally:** `python3 v2/admin/dev_server.py`; the options are described at the top of that file. See also Test environment.
 
 ## Goal
@@ -73,7 +73,7 @@ python3 -m venv v2/.venv && v2/.venv/bin/pip install -r v2/requirements-dev.txt 
 v2/.venv/bin/python v2/admin/dev_server.py --test --lan
 ```
 
-The command prints how to run a local copy of the website with the test photos. Before deploying, build the processing Lambda with `v2/processor/build.sh`. Deploy to test with `npx cdk deploy ArtwareStorageTest --exclusively --profile recipes`.
+The command prints how to run a local copy of the website with the test photos. Before deploying, build the processing Lambda with `v2/processor/build.sh`. Deploy from `v2/infra`: to test with `npx cdk deploy ArtwareStorageTest --exclusively --profile recipes`, to production with `npx cdk deploy ArtwareStorage ArtwareAdmin --profile recipes`.
 
 ### Delete and restore
 
@@ -124,7 +124,7 @@ API Gateway and one Lambda serve the admin page and its data, in plain HTML and 
 
 ## To arrange
 
-Nothing is needed for step 4. Optional: a DNS name for the photos, such as `photos.artware.be`.
+Optional: a DNS name for the photos, such as `photos.artware.be`.
 
 Keep these at EasyHost, which manages the DNS:
 
