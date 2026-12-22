@@ -17,6 +17,8 @@ title = 'ARTware - Keramiek - Lieve De Schutter'
 
 [params]
 gaID = "G-97J7MR4Z70"
+# Gallery photos and gallery.json, served from AWS (see v2/README.md)
+photosURL = "https://dm0b5n9sfoxwu.cloudfront.net"
 
 [taxonomies]
 

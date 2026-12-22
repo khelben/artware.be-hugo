@@ -1,6 +1,6 @@
 # artware.be v2: photos on AWS, managed through a web admin
 
-Status: design agreed on 2026-12-22, step 1 code written (`infra/`, `migration/`), nothing deployed yet.
+Status: design agreed on 2026-12-22, step 1 (storage) is live on AWS, step 2 (website) is built but not live yet.
 
 ## Goal
 
