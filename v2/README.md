@@ -1,6 +1,6 @@
 # artware.be v2: photos on AWS, managed through a web admin
 
-Status: design agreed on 2026-12-22, step 1 (storage) is live on AWS, step 2 (website) is built but not live yet.
+Status: steps 1 (storage), 2 (website) and 3 (admin, viewing, at https://admin.artware.be) are live. Next is step 4, upload. To run the admin app locally, use `python3 v2/admin/dev_server.py`.
 
 ## Goal
 
@@ -52,9 +52,9 @@ Progress shown: upload (real progress bar per photo) â†’ processing ("3 of 5") â
 
 Deleting removes the photo from `gallery.json` but keeps the file for a while (proposal: 90 days), so it can be restored. S3 versioning protects against mistakes.
 
-### Login (proposal)
+### Login
 
-Google Sign-In directly, without Cognito. The Lambda checks the account against an email allowlist and sets a secure session cookie (about 7 days). The allowlist is checked on every request, so removing someone takes effect immediately.
+Google Sign-In directly, without Cognito. Everyone in the Google Workspace domain has access, nobody else. The Lambda checks this at login and sets a secure session cookie for 7 days. Someone whose Workspace account is removed can therefore stay logged in for up to 7 days; replacing the session key logs everyone out at once.
 
 ### Region
 
@@ -64,9 +64,9 @@ Everything runs in `eu-central-1` (Frankfurt). The one exception is the HTTPS ce
 
 $10 per month for the whole AWS account, with an email at 80% of actual spending and when the forecast exceeds 100%. The email address is a deploy parameter (`AlertEmail`) and is deliberately not in this repo.
 
-### Hosting (proposal)
+### Hosting
 
-API Gateway and one Lambda serve the admin page and its data, in plain HTML and a little JavaScript. Infrastructure as code with CDK or SAM. Expected cost: cents per month.
+API Gateway and one Lambda serve the admin page and its data, in plain HTML and a little JavaScript. Infrastructure as code with CDK (`infra/lib/admin-stack.ts`). The Google client secret and session key are in SSM Parameter Store under `/artware/admin/`; the client ID, Workspace domain and certificate are deploy parameters. Expected cost: cents per month.
 
 ## Build order
 
@@ -88,7 +88,7 @@ API Gateway and one Lambda serve the admin page and its data, in plain HTML and 
 
 ## Open questions
 
-1. Does the other person have, or can they get, an account in the Workspace domain? If not, the Google OAuth app must be "External".
+1. ~~Does the other person have a Workspace account?~~ Yes, so the Google OAuth app can be "Internal".
 2. Are reordering, captions or moving photos between galleries wanted later?
 3. Should they manage all five galleries, including `process` and `rodeklei`?
 4. ~~Which AWS account?~~ Decided: the owner's existing account (ID deliberately not in this repo).

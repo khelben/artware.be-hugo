@@ -8,6 +8,8 @@ import type { Construct } from 'constructs';
 const SITE_ORIGINS = ['https://artware.be', 'https://www.artware.be', 'http://localhost:1313'];
 
 export class StorageStack extends Stack {
+  readonly photosUrl: string;
+
   constructor(scope: Construct, id: string, props: StackProps) {
     super(scope, id, props);
 
@@ -93,6 +95,7 @@ export class StorageStack extends Stack {
     });
 
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
-    new CfnOutput(this, 'PhotoBaseUrl', { value: `https://${distribution.distributionDomainName}` });
+    this.photosUrl = `https://${distribution.distributionDomainName}`;
+    new CfnOutput(this, 'PhotoBaseUrl', { value: this.photosUrl });
   }
 }

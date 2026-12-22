@@ -16,9 +16,9 @@ Single-page Hugo site for ceramics artist Lieve De Schutter (artware.be). No the
 
 ### Key files
 
-- `layouts/index.html` — only template; sticky navbar, hero, about strip, process carousel, three gallery carousels (witteklei/grijzeklei/zwarteklei), footer, cookie banner
+- `layouts/index.html` — only template; sticky navbar, hero, about strip, process carousel, four gallery carousels (witteklei/grijzeklei/zwarteklei/rodeklei), footer, cookie banner
 - `assets/css/style.css` — all styles (CSS variables, Bootstrap overrides, carousels, cookie banner)
-- `assets/js/main.js` — PhotoSwipe v5 init for all galleries, navbar collapse/scroll fix, GA + cookie consent logic
+- `assets/js/main.js` — fills all galleries from `gallery.json` on AWS (`photosURL` in `hugo.toml`), PhotoSwipe v5 init, navbar collapse/scroll fix, GA + cookie consent logic
 - `hugo.toml` — multilingual config (nl/en), `gaID` param, image cache, taxonomies disabled
 - `i18n/nl.yaml` / `i18n/en.yaml` — all translatable strings
 - `add-slides.sh` — batch import script (see below)
@@ -34,7 +34,11 @@ Single-page Hugo site for ceramics artist Lieve De Schutter (artware.be). No the
 
 All assets go through the Hugo asset pipeline (`resources.Get`, `resources.Match`, fingerprint for cache busting).
 
-### Adding new slides
+### Gallery photos on AWS (v2)
+
+The live site loads gallery photos from S3/CloudFront, not from `assets/images/gallery/`. Those copies and `add-slides.sh` are kept only to be able to go back to the old way of working. See `v2/README.md` for the design, the CDK stack (`v2/infra`) and the admin app (`v2/admin`; tests: `python3 -m unittest discover -s v2/admin/tests`).
+
+### Adding new slides (old way, does not change the live site)
 
 1. Place images in `input/<subfolder>/` (e.g. `input/witteklei/`)
 2. Run `bash add-slides.sh` — it renames files to `slide%04d.jpg`, applies a watermark, and skips already-imported images using a per-subfolder SHA256 hash file (`assets/images/gallery/<subfolder>/.imported_hashes`)

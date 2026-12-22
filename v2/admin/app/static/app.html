@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>ARTware beheer</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display&family=Inter:wght@400;500&display=swap">
+    <link rel="stylesheet" href="/app.css">
+    <script type="module" src="/app.js"></script>
+</head>
+<body data-photos-url="{{photos_url}}">
+    <header>
+        <a id="back" class="back" href="#" hidden>‹ Galerijen</a>
+        <h1 id="title" tabindex="-1">Galerijen</h1>
+        <p id="count"></p>
+    </header>
+    <main id="content" aria-live="polite"></main>
+    <footer>
+        <span>{{user}}</span>
+        <form method="post" action="/logout"><button class="link">Afmelden</button></form>
+    </footer>
+    <dialog id="viewer" aria-label="Foto">
+        <button id="close" type="button" aria-label="Sluiten">×</button>
+        <img id="photo" alt="">
+    </dialog>
+</body>
+</html>
