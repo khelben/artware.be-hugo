@@ -21,6 +21,7 @@ new AdminStack(app, 'ArtwareAdmin', {
   photosUrl: storage.photosUrl,
   bucket: storage.bucket,
   distribution: storage.distribution,
+  alerts: storage.alerts!, // always present outside the test environment
 });
 
 // Separate copy for trying out changes, used by `dev_server.py --test`.

@@ -7,8 +7,10 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
+import type * as sns from 'aws-cdk-lib/aws-sns';
 import type { Construct } from 'constructs';
 import * as path from 'node:path';
+import { addFailureAlarm } from './alarm';
 
 export const DOMAIN = 'admin.artware.be';
 
@@ -20,6 +22,7 @@ export interface AdminStackProps extends StackProps {
   photosUrl: string;
   bucket: s3.IBucket;
   distribution: cloudfront.IDistribution;
+  alerts: sns.ITopic;
 }
 
 export class AdminStack extends Stack {
@@ -108,6 +111,15 @@ export class AdminStack extends Stack {
       autoDeploy: true,
       domainMapping: { domainName: domain },
       throttle: { rateLimit: 20, burstLimit: 40 },
+    });
+
+    // Counts every error answer: crashes, timeouts and failures that the app reports itself.
+    addFailureAlarm(this, 'AppAlarm', {
+      topic: props.alerts,
+      metric: api.metricServerError(),
+      name: 'artware.be - admin app error',
+      description: `Someone got an error in https://${DOMAIN}. Check whether the app still works. `
+        + `Details: CloudWatch, log group ${app.logGroup.logGroupName}.`,
     });
 
     new CfnOutput(this, 'DnsTarget', {

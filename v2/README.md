@@ -9,8 +9,8 @@
 | 3. Admin, viewing | Done: https://admin.artware.be, with Google login |
 | 4. Admin, upload | Done: with progress per photo |
 | 5. Admin, delete and restore | Done: deleted photos can be restored for 90 days |
-| 6. Handover | Next; the budget alarm and Dutch error messages are done, failure alerts are not |
-| 7. Clean up | Not started; the old photos and `add-slides.sh` are still in git |
+| 6. Handover | Done: Dutch error messages, budget alarm and failure alerts by email |
+| 7. Clean up | Planned for early 2027, once v2 has proven itself; the old photos and `add-slides.sh` are still in git |
 
 - **Adding and deleting photos:** in the admin app. `add-slides.sh` no longer changes the live site.
 - **Going back:** the tag `v1` marks the old site. `git revert -m 1 517b844` on `main` restores it, without the photos added or deleted in the admin app since.
@@ -97,8 +97,8 @@ Not in the diagram:
 
 | CDK stack | Contains |
 |---|---|
-| `ArtwareStorage` | Bucket, CloudFront, photo processing, budget alarm |
-| `ArtwareAdmin` | API Gateway, admin app |
+| `ArtwareStorage` | Bucket, CloudFront, photo processing, budget and failure alerts |
+| `ArtwareAdmin` | API Gateway, admin app and its failure alert |
 | `ArtwareStorageTest` | The test environment |
 
 ## How it works
@@ -145,6 +145,10 @@ Everything runs in `eu-central-1` (Frankfurt). The one exception is the HTTPS ce
 ### Budget alarm
 
 $10 per month for the whole AWS account, with an email at 80% of actual spending and when the forecast exceeds 100%. The email address is a deploy parameter (`AlertEmail`) and is deliberately not in this repo.
+
+### Failure alerts
+
+An email goes to the same address as the budget alarm when processing a photo fails, or when someone gets an error in the admin app (`infra/lib/alarm.ts`). A file that isn't a readable photo doesn't count: the person sees that on screen. After the first deploy, AWS sends an email with a link to confirm the subscription.
 
 ### Hosting
 
