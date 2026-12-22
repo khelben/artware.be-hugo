@@ -64,9 +64,9 @@ Everything runs in `eu-central-1` (Frankfurt). The one exception is the HTTPS ce
 
 $10 per month for the whole AWS account, with an email at 80% of actual spending and when the forecast exceeds 100%. The email address is a deploy parameter (`AlertEmail`) and is deliberately not in this repo.
 
-### Hosting (proposal)
+### Hosting
 
-API Gateway and one Lambda serve the admin page and its data, in plain HTML and a little JavaScript. Infrastructure as code with CDK or SAM. Expected cost: cents per month.
+API Gateway and one Lambda serve the admin page and its data, in plain HTML and a little JavaScript. Infrastructure as code with CDK (`infra/lib/admin-stack.ts`). The Google client secret and session key are in SSM Parameter Store under `/artware/admin/`; the client ID, Workspace domain and certificate are deploy parameters. Expected cost: cents per month.
 
 ## Build order
 
