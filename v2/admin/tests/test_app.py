@@ -1,4 +1,5 @@
 import dataclasses
+import io
 import json
 import sys
 import time
@@ -128,13 +129,117 @@ class PageTest(unittest.TestCase):
         self.assertEqual(response["statusCode"], 502)
 
 
+class FakeS3:
+    """Just enough of S3, in memory, to follow where the files go."""
+
+    def __init__(self, objects):
+        self.objects = dict(objects)
+        self.fail_on = None
+
+    def _check(self, action):
+        if self.fail_on == action:
+            raise RuntimeError(action)
+
+    def get_object(self, Bucket, Key):
+        from botocore.exceptions import ClientError
+
+        if Key not in self.objects:
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+        return {"Body": io.BytesIO(self.objects[Key]), "ETag": "x"}
+
+    def put_object(self, Bucket, Key, Body, **options):
+        self._check(f"put {Key}")
+        self.objects[Key] = Body
+
+    def copy_object(self, Bucket, Key, CopySource):
+        self.objects[Key] = self.objects[CopySource["Key"]]
+
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)
+
+    def get_paginator(self, name):
+        def paginate(Bucket, Prefix, Delimiter):
+            folders = {k[:k.index("/", len(Prefix)) + 1] for k in self.objects if k.startswith(Prefix)}
+            return [{"CommonPrefixes": [{"Prefix": f} for f in sorted(folders)]}]
+        return mock.Mock(paginate=paginate)
+
+    def generate_presigned_url(self, action, ExpiresIn, Params):
+        return "signed:" + Params["Key"]
+
+
+class DeleteTest(unittest.TestCase):
+    def setUp(self):
+        import storage
+
+        ids = ["u20261222T101500123-000-aaaaaaaa", "slide0002-b", "slide0001-a"]
+        photos = [{"id": i, "src": f"photos/witteklei/{i}.jpg", "thumb": f"thumbs/witteklei/{i}.jpg"} for i in ids]
+        objects = {"public/gallery.json": json.dumps({"galleries": {"witteklei": photos}}).encode()}
+        for p in photos:
+            objects |= {f"public/{p['src']}": b"full", f"public/{p['thumb']}": b"thumb"}
+        self.ids, self.s3, self.before = ids, FakeS3(objects), objects
+        self.storage = storage.Storage.__new__(storage.Storage)
+        vars(self.storage).update(
+            bucket="b", distribution_id="CDN", s3=self.s3, cloudfront=mock.Mock(), url="https://bucket.test"
+        )
+        self.config = dataclasses.replace(CONFIG, storage=self.storage)
+
+    def call(self, action, photo_id, gallery="witteklei", **options):
+        body = json.dumps({"gallery": gallery, "id": photo_id})
+        with mock.patch("builtins.print"):
+            return request(f"/api/{action}", "POST", options.get("cookies", [session_for("an@example.com")]),
+                           origin=options.get("origin", CONFIG.base_url), config=self.config, body=body)
+
+    def shown(self):
+        return [p["id"] for p in self.storage.galleries()["witteklei"]]
+
+    def test_deleted_photo_is_no_longer_public_and_comes_back_in_place(self):
+        for photo_id in self.ids:
+            with self.subTest(photo_id):
+                response = self.call("delete", photo_id)
+                self.assertEqual(response["statusCode"], 200)
+                self.assertNotIn(photo_id, self.shown())
+                self.assertFalse([k for k in self.s3.objects if k.startswith("public/") and photo_id in k])
+                self.storage.cloudfront.create_invalidation.assert_called()
+                self.assertEqual([p["id"] for p in self.storage.deleted("witteklei")], [photo_id])
+
+                self.assertEqual(self.call("restore", photo_id)["statusCode"], 200)
+                self.assertEqual(self.shown(), self.ids)
+                self.assertEqual(set(self.s3.objects), set(self.before))
+
+    def test_interrupted_delete_leaves_the_gallery_intact(self):
+        self.s3.fail_on = "put public/gallery.json"
+        with self.assertRaises(RuntimeError):
+            self.call("delete", self.ids[0])
+        self.assertEqual(self.shown(), self.ids)
+        self.assertTrue(set(self.before) <= set(self.s3.objects))
+        self.assertEqual(self.storage.deleted("witteklei"), [])
+        self.s3.fail_on = None
+        self.assertEqual(self.call("delete", self.ids[0])["statusCode"], 200)
+        self.assertNotIn(self.ids[0], self.shown())
+
+    def test_repeating_an_action_is_harmless(self):
+        for _ in range(2):
+            self.assertEqual(self.call("delete", self.ids[1])["statusCode"], 200)
+        for _ in range(2):
+            self.assertEqual(self.call("restore", self.ids[1])["statusCode"], 200)
+        self.assertEqual(self.shown(), self.ids)
+        self.assertEqual(self.call("restore", "slide9999-x")["statusCode"], 404)
+
+    def test_invalid_and_unauthorized_requests(self):
+        for gallery, photo_id in (("other", "a"), ("witteklei", "../x"), ("witteklei", ""), ([], "a"), ("witteklei", None)):
+            self.assertEqual(self.call("delete", photo_id, gallery)["statusCode"], 400)
+        self.assertEqual(self.call("delete", self.ids[0], cookies=[])["statusCode"], 401)
+        self.assertEqual(self.call("delete", self.ids[0], origin="https://evil.test")["statusCode"], 403)
+        self.assertEqual(self.shown(), self.ids)
+
+
 class UploadTest(unittest.TestCase):
     def setUp(self):
         import boto3
         import storage
 
         session = boto3.Session(aws_access_key_id="x", aws_secret_access_key="x")
-        self.storage = storage.Storage("bucket", "eu-central-1", session)
+        self.storage = storage.Storage("bucket", "eu-central-1", "CDN", session)
         self.config = dataclasses.replace(CONFIG, storage=self.storage)
 
     def start(self, body, signed_in=True, origin=CONFIG.base_url):

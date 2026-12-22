@@ -8,7 +8,7 @@
 | 2. Website | Done: artware.be loads its galleries from AWS |
 | 3. Admin, viewing | Done: https://admin.artware.be, with Google login |
 | 4. Admin, upload | Built and running in the test environment; not on production yet |
-| 5. Admin, delete and restore | Not started |
+| 5. Admin, delete and restore | Built and running in the test environment; not on production yet |
 | 6. Handover | Not started, except the budget alarm |
 | 7. Clean up | Not started; the old photos and `add-slides.sh` are still in git |
 
@@ -77,7 +77,9 @@ The command prints how to run a local copy of the website with the test photos. 
 
 ### Delete and restore
 
-Deleting removes the photo from `gallery.json` but keeps the file for a while (proposal: 90 days), so it can be restored. S3 versioning protects against mistakes.
+Deleting removes the photo from `gallery.json` and moves its files to the private `deleted/` folder, so its own web address stops working too. Each gallery has a list of deleted photos, from which a photo can be put back in its old position. S3 removes deleted photos for good after 90 days.
+
+The position follows from the photo's id, which sorts by age. If manual reordering is ever added, the position has to be stored instead.
 
 ### Login
 

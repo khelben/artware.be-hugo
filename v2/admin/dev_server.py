@@ -6,7 +6,7 @@
   python3 v2/admin/dev_server.py --lan         also reachable from a phone on the same Wi-Fi
   python3 v2/admin/dev_server.py --google      real Google login, on this computer only
   v2/.venv/bin/python v2/admin/dev_server.py --test --lan
-                                               adding photos, in the test environment on AWS
+                                               adding and deleting photos, in the test environment on AWS
 
 --test can be combined with the others. It never touches the live galleries. To see the
 test photos on a local copy of the website, use the hugo command that it prints.
@@ -77,7 +77,7 @@ def test_environment():
     outputs = {o["OutputKey"]: o["OutputValue"] for o in stack["Outputs"]}
     return {
         "photos_url": outputs["PhotoBaseUrl"],
-        "storage": Storage(outputs["BucketName"], REGION, session),
+        "storage": Storage(outputs["BucketName"], REGION, outputs["DistributionId"], session),
         "environment": "TEST",
     }
 

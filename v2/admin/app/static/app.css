@@ -125,6 +125,31 @@ main { flex: 1; }
 .uploads progress { display: block; width: 100%; height: 6px; accent-color: var(--clay); }
 .uploads .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
 
+/* Deleting and restoring */
+.undo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 1rem;
+    margin: 0 1rem 1rem;
+    padding: .25rem 1rem;
+    background: #fff;
+}
+.to-deleted { margin: 1rem 1rem 0; }
+.to-deleted a { display: inline-flex; align-items: center; min-height: 44px; }
+.deleted {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0 1rem;
+    list-style: none;
+}
+.deleted img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--sand); }
+.deleted p { margin: .5rem 0 0; font-size: .875rem; }
+.explanation { margin: 0 1rem 1rem; }
+
 .notice { padding: 2rem 1rem; text-align: center; }
 
 footer {
@@ -139,6 +164,7 @@ footer {
     font-size: .875rem;
     overflow-wrap: anywhere;
 }
+.link:disabled, .button:disabled { opacity: .6; cursor: default; }
 .link {
     min-height: 44px;
     padding: 0;
@@ -167,6 +193,22 @@ dialog img {
     object-fit: contain;
     background: center / contain no-repeat;
 }
+.viewer-actions {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem 1.5rem;
+    padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    background: rgba(45, 41, 38, .85);
+    color: #fff;
+    text-align: center;
+}
+.viewer-actions p { flex-basis: 100%; margin: 0; }
+.viewer-actions .link { color: #fff; }
+.viewer-actions :focus-visible { outline-color: #fff; }
 #close {
     position: absolute;
     top: .5rem;

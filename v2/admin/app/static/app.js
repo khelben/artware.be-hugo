@@ -12,10 +12,11 @@ const PHOTOS_URL = document.body.dataset.photosUrl;
 const byId = id => document.getElementById(id);
 const content = byId('content');
 const viewer = byId('viewer');
-const canUpload = document.body.dataset.canUpload === 'yes';
+const canEdit = document.body.dataset.canEdit === 'yes';
+const DELETED = 'verwijderd';
 
 let galleries = null;
-let shown = null; // the gallery on screen; '' is the overview
+let shown = null; // what is on screen: { name, deleted }; an empty name is the overview
 
 function element(tag, properties = {}, ...children) {
     const node = Object.assign(document.createElement(tag), properties);
@@ -50,29 +51,44 @@ function photoGrid(name) {
     }));
 }
 
-// Draw the current gallery or the overview.
+function button(text, className, action) {
+    const node = element('button', { type: 'button', className, textContent: text });
+    node.addEventListener('click', action);
+    return node;
+}
+
+// Draw the current page.
 function draw() {
-    const photos = galleries[shown] ?? [];
-    byId('title').textContent = shown ? GALLERIES[shown] : 'Galerijen';
-    byId('count').textContent = shown ? countText(photos.length) : '';
-    byId('back').hidden = !shown;
+    const { name, deleted } = shown;
+    const title = GALLERIES[name];
+    byId('title').textContent = !name ? 'Galerijen' : deleted ? `Verwijderd uit ${title}` : title;
+    byId('count').textContent = name && !deleted ? countText((galleries[name] ?? []).length) : '';
+    byId('back').hidden = !name;
+    byId('back').href = deleted ? `#${name}` : '#';
+    byId('back').textContent = deleted ? `‹ ${title}` : '‹ Galerijen';
+    byId('to-deleted').hidden = !canEdit || !name || deleted;
+    byId('to-deleted').firstElementChild.href = `#${name}/${DELETED}`;
     updateAddButton();
-    content.replaceChildren(shown ? photoGrid(shown) : overview());
+    if (deleted) showDeleted(name);
+    else content.replaceChildren(name ? photoGrid(name) : overview());
 }
 
 function updateAddButton() {
-    byId('add').hidden = !canUpload || !shown || uploader.isActive();
+    byId('add').hidden = !canEdit || !shown?.name || shown.deleted || uploader.isActive();
 }
 
-// The address decides what is shown (#gallery/photo), so the phone's back button works.
+// The address decides what is shown (#gallery, #gallery/photo or #gallery/verwijderd),
+// so the phone's back button works.
 function render() {
     if (!galleries) return;
-    const [part, photoId] = location.hash.slice(1).split('/');
+    const [part, detail] = location.hash.slice(1).split('/');
     const name = Object.hasOwn(GALLERIES, part) ? part : '';
+    const deleted = canEdit && name !== '' && detail === DELETED;
 
-    if (name !== shown) {
+    if (name !== shown?.name || deleted !== shown.deleted) {
         const firstRender = shown === null;
-        shown = name;
+        shown = { name, deleted };
+        hideUndo();
         draw();
         if (!firstRender) {
             scrollTo(0, 0);
@@ -80,26 +96,140 @@ function render() {
         }
     }
 
-    const photo = name && galleries[name]?.find(p => p.id === photoId);
+    const photo = name && galleries[name]?.find(p => p.id === detail);
     if (photo) {
         // The thumbnail shows underneath until the full photo has loaded.
         byId('photo').style.backgroundImage = `url("${PHOTOS_URL}/${photo.thumb}")`;
         byId('photo').src = `${PHOTOS_URL}/${photo.src}`;
+        offerDelete(photo);
         if (!viewer.open) viewer.showModal();
     } else if (viewer.open) {
         viewer.close();
     }
 }
 
-async function fetchGalleries() {
-    const response = await fetch('/api/galleries');
+// Deleting and restoring
+
+async function change(action, name, id) {
+    const response = await fetch(`/api/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gallery: name, id }),
+    });
+    ({ galleries } = await readJson(response));
+}
+
+function offerDelete(photo) {
+    const actions = byId('viewer-actions');
+    actions.hidden = !canEdit;
+    actions.replaceChildren(button('Verwijderen', 'link', () => confirmDelete(photo)));
+}
+
+function confirmDelete(photo) {
+    const { name } = shown;
+    const question = element('p', { textContent: 'Deze foto van de website halen?' });
+    question.setAttribute('role', 'status');
+    const confirm = button('Ja, verwijderen', 'button', async () => {
+        confirm.disabled = cancel.disabled = true;
+        confirm.textContent = 'Bezig…';
+        try {
+            await change('delete', name, photo.id);
+        } catch (error) {
+            console.error(error);
+            question.textContent = 'Verwijderen is niet gelukt. Probeer het opnieuw.';
+            confirm.disabled = cancel.disabled = false;
+            confirm.textContent = 'Opnieuw proberen';
+            return;
+        }
+        if (location.hash === `#${name}/${photo.id}`) viewer.close();
+        draw();
+        if (shown.name === name) offerUndo(name, photo.id);
+    });
+    const cancel = button('Annuleren', 'link', () => offerDelete(photo));
+    byId('viewer-actions').replaceChildren(question, confirm, cancel);
+    cancel.focus();
+}
+
+function hideUndo() {
+    byId('undo').hidden = true;
+    byId('undo').replaceChildren();
+}
+
+function offerUndo(name, id) {
+    const text = element('span', { textContent: 'De foto is verwijderd.' });
+    const undo = button('Ongedaan maken', 'link', async () => {
+        undo.disabled = true;
+        try {
+            await change('restore', name, id);
+            hideUndo();
+            draw();
+        } catch (error) {
+            console.error(error);
+            text.textContent = 'Terugzetten is niet gelukt.';
+            undo.disabled = false;
+        }
+    });
+    byId('undo').replaceChildren(text, undo);
+    byId('undo').hidden = false;
+}
+
+async function showDeleted(name) {
+    const stillHere = () => shown.deleted && shown.name === name;
+    content.replaceChildren(element('p', { className: 'notice', textContent: "Foto's laden…" }));
+    let photos;
+    try {
+        ({ photos } = await readJson(await fetch(`/api/deleted?gallery=${name}`)));
+    } catch (error) {
+        console.error(error);
+        if (stillHere()) content.replaceChildren(loadError(() => showDeleted(name)));
+        return;
+    }
+    if (!stillHere()) return;
+    if (!photos.length) {
+        content.replaceChildren(element('p', { className: 'notice', textContent: "Er zijn geen verwijderde foto's." }));
+        return;
+    }
+    content.replaceChildren(
+        element('p', { className: 'explanation', textContent: "Verwijderde foto's worden na 90 dagen definitief gewist." }),
+        element('ul', { className: 'deleted' }, ...photos.map(photo => deletedPhoto(name, photo))));
+}
+
+function deletedPhoto(name, photo) {
+    const date = new Date(photo.deleted * 1000).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' });
+    const text = element('p', { textContent: `Verwijderd op ${date}` });
+    const restore = button('Terugzetten', 'link', async () => {
+        restore.disabled = true;
+        try {
+            await change('restore', name, photo.id);
+            text.textContent = '✓ Staat weer op de website';
+            restore.remove();
+        } catch (error) {
+            console.error(error);
+            text.textContent = 'Terugzetten is niet gelukt.';
+            restore.disabled = false;
+        }
+    });
+    return element('li', {}, element('img', { loading: 'lazy', alt: '', src: photo.thumb }), text, restore);
+}
+
+// Loading
+
+async function readJson(response) {
     if (response.status === 401) {
         location.reload(); // session expired: shows the login page
         return new Promise(() => {});
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return (await response.json()).galleries;
+    if (!response.ok) throw new Error(`${response.url}: HTTP ${response.status}`);
+    return response.json();
 }
+
+function loadError(retry) {
+    return element('div', { className: 'notice' },
+        element('p', { textContent: "De foto's kunnen nu niet geladen worden." }),
+        button('Opnieuw proberen', 'retry', retry));
+}
+
+const fetchGalleries = async () => (await readJson(await fetch('/api/galleries'))).galleries;
 
 async function load() {
     content.replaceChildren(element('p', { className: 'notice', textContent: "Foto's laden…" }));
@@ -107,10 +237,7 @@ async function load() {
         galleries = await fetchGalleries();
     } catch (error) {
         console.error(error);
-        const retry = element('button', { className: 'retry', type: 'button', textContent: 'Opnieuw proberen' });
-        retry.addEventListener('click', load);
-        content.replaceChildren(element('div', { className: 'notice' },
-            element('p', { textContent: "De foto's kunnen nu niet geladen worden." }), retry));
+        content.replaceChildren(loadError(load));
         return;
     }
     render();
@@ -124,7 +251,7 @@ const uploader = createUploader({
     async onLive() {
         try {
             galleries = await fetchGalleries();
-            draw();
+            if (!shown.deleted) draw();
         } catch (error) {
             console.error(error); // the photos are live; the list updates on the next visit
         }
@@ -134,14 +261,15 @@ byId('add').addEventListener('click', () => byId('files').click());
 byId('files').addEventListener('change', event => {
     const files = [...event.target.files];
     event.target.value = ''; // so that choosing the same photo again also works
-    if (files.length) uploader.review(shown, GALLERIES[shown], files);
+    if (files.length) uploader.review(shown.name, GALLERIES[shown.name], files);
 });
 
 byId('close').addEventListener('click', () => viewer.close());
 viewer.addEventListener('close', () => {
     byId('photo').removeAttribute('src');
+    byId('viewer-actions').replaceChildren();
     // Closed with the button or Esc: drop the photo from the address without adding history.
-    if (location.hash.includes('/')) history.replaceState(null, '', `#${shown}`);
+    if (location.hash.includes('/') && !shown.deleted) history.replaceState(null, '', `#${shown.name}`);
 });
 addEventListener('hashchange', render);
 load();

@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/app.css">
     <script type="module" src="/app.js"></script>
 </head>
-<body data-photos-url="{{photos_url}}" data-can-upload="{{can_upload}}">
+<body data-photos-url="{{photos_url}}" data-can-edit="{{can_edit}}">
     <p class="environment">{{environment}}</p>
     <header>
         <a id="back" class="back" href="#" hidden>‹ Galerijen</a>
@@ -20,7 +20,9 @@
         <input id="files" type="file" accept="image/*,.heic,.heif" multiple hidden>
     </header>
     <section id="uploads" class="uploads" aria-label="Foto's toevoegen" hidden></section>
-    <main id="content" aria-live="polite"></main>
+    <div id="undo" class="undo" role="status" hidden></div>
+    <main id="content"></main>
+    <p id="to-deleted" class="to-deleted" hidden><a>Verwijderde foto's</a></p>
     <footer>
         <span>{{user}}</span>
         <form method="post" action="/logout"><button class="link">Afmelden</button></form>
@@ -28,6 +30,7 @@
     <dialog id="viewer" aria-label="Foto">
         <button id="close" type="button" aria-label="Sluiten">×</button>
         <img id="photo" alt="">
+        <div id="viewer-actions" class="viewer-actions" hidden></div>
     </dialog>
 </body>
 </html>

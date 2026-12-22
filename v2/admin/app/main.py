@@ -57,19 +57,21 @@ def load_config():
         google_client_secret=secret[names[0]],
         session_key=secret[names[1]].encode(),
         allowed_domain=os.environ["ALLOWED_DOMAIN"],
-        storage=Storage(os.environ["BUCKET"], os.environ["AWS_REGION"]),
+        storage=Storage(
+            os.environ["BUCKET"], os.environ["AWS_REGION"], os.environ["DISTRIBUTION_ID"]
+        ),
     )
 
 
 def respond(config, status, body="", content_type="text/plain; charset=utf-8", headers=None, cookies=()):
-    uploads_url = config.storage.url if config.storage else ""
+    bucket_url = config.storage.url if config.storage else ""
     csp = "; ".join([
         "default-src 'none'",
-        f"img-src {config.photos_url} data: blob:",
+        f"img-src {config.photos_url} data: blob: {bucket_url}".strip(),
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
         "script-src 'self'",
-        f"connect-src 'self' {uploads_url}".strip(),
+        f"connect-src 'self' {bucket_url}".strip(),
         "form-action 'self'",
         "base-uri 'none'",
         "frame-ancestors 'none'",
@@ -137,6 +139,33 @@ def upload_statuses(query, config):
     return json_response(config, 200, {"statuses": config.storage.statuses(ids)})
 
 
+def is_photo(name, photo_id):
+    from storage import PHOTO_ID
+
+    return (
+        isinstance(name, str) and name in GALLERIES
+        and isinstance(photo_id, str) and PHOTO_ID.fullmatch(photo_id) is not None
+    )
+
+
+def change_photo(event, config, user, action):
+    try:
+        body = json_body(event)
+        name, photo_id = body["gallery"], body["id"]
+    except (KeyError, TypeError, ValueError):
+        return json_response(config, 400)
+    if not is_photo(name, photo_id):
+        return json_response(config, 400)
+    if action == "delete":
+        galleries = config.storage.delete(name, photo_id, user)
+    else:
+        galleries = config.storage.restore(name, photo_id)
+        if galleries is None:
+            return json_response(config, 404)
+    print(f"{action} {name}/{photo_id} by {user}")
+    return json_response(config, 200, {"galleries": galleries})
+
+
 def current_user(config, cookies):
     session = auth.unsign(config.session_key, "session", cookies.get(auth.SESSION_COOKIE))
     return session["email"] if session else None
@@ -182,7 +211,7 @@ def handle(event, config):
         if user:
             return page(
                 config, "app.html", user=user, photos_url=config.photos_url,
-                environment=config.environment, can_upload="yes" if config.storage else "",
+                environment=config.environment, can_edit="yes" if config.storage else "",
             )
         return page(config, "login.html", message=LOGIN_MESSAGES.get(query.get("login"), ""))
 
@@ -194,6 +223,14 @@ def handle(event, config):
 
     if route == "GET /api/uploads" and config.storage:
         return upload_statuses(query, config)
+
+    if route in ("POST /api/delete", "POST /api/restore") and config.storage:
+        return change_photo(event, config, user, path.rpartition("/")[2])
+
+    if route == "GET /api/deleted" and config.storage:
+        if query.get("gallery") not in GALLERIES:
+            return json_response(config, 400)
+        return json_response(config, 200, {"photos": config.storage.deleted(query["gallery"])})
 
     if route == "GET /api/galleries":
         try:

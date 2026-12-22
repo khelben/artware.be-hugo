@@ -23,6 +23,7 @@ export interface StorageStackProps extends StackProps {
 export class StorageStack extends Stack {
   readonly photosUrl: string;
   readonly bucket: s3.Bucket;
+  readonly distribution: cloudfront.Distribution;
 
   constructor(scope: Construct, id: string, props: StorageStackProps) {
     super(scope, id, props);
@@ -43,6 +44,8 @@ export class StorageStack extends Stack {
         },
         // Originals, in case a photo has to be processed again.
         { prefix: 'uploads/', expiration: Duration.days(30), noncurrentVersionExpiration: Duration.days(1) },
+        // Deleted photos, which can be restored until then.
+        { prefix: 'deleted/', expiration: Duration.days(90), noncurrentVersionExpiration: Duration.days(1) },
         { prefix: 'status/', expiration: Duration.days(7), noncurrentVersionExpiration: Duration.days(1) },
       ],
     });
@@ -60,7 +63,7 @@ export class StorageStack extends Stack {
     });
 
     // Cache times come from each object's Cache-Control header: long for photos, short for gallery.json.
-    const distribution = new cloudfront.Distribution(this, 'Cdn', {
+    const distribution = this.distribution = new cloudfront.Distribution(this, 'Cdn', {
       comment: 'artware.be gallery photos',
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
@@ -77,6 +80,7 @@ export class StorageStack extends Stack {
 
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
     this.photosUrl = `https://${distribution.distributionDomainName}`;
+    new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'PhotoBaseUrl', { value: this.photosUrl });
   }
 

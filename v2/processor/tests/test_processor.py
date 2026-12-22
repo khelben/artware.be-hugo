@@ -9,7 +9,8 @@ from botocore.exceptions import ClientError
 from PIL import Image, ImageCms
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "v2/processor/app"))
+sys.path[:0] = [str(ROOT / "v2/processor/app"), str(ROOT / "v2/admin/app")]
+import gallery
 import images
 
 images.LOGO = ROOT / "assets/images/logo.png"
@@ -77,7 +78,7 @@ class FakeS3:
 
     def __init__(self, galleries):
         self.objects, self.version, self.before_write = {}, 0, None
-        self.put_object("b", processor.GALLERY_KEY, json.dumps({"version": 1, "galleries": galleries}))
+        self.put_object("b", gallery.GALLERY_KEY, json.dumps({"version": 1, "galleries": galleries}))
 
     def get_object(self, Bucket, Key):
         body, etag = self.objects[Key]
@@ -92,11 +93,11 @@ class FakeS3:
         self.version += 1
         self.objects[Key] = (Body.encode() if isinstance(Body, str) else Body, str(self.version))
 
-    def ids(self, gallery):
-        return [p["id"] for p in json.loads(self.objects[processor.GALLERY_KEY][0])["galleries"][gallery]]
+    def ids(self, name):
+        return [p["id"] for p in json.loads(self.objects[gallery.GALLERY_KEY][0])["galleries"][name]]
 
-    def upload(self, gallery, photo_id, data=None):
-        key = f"uploads/{gallery}/{photo_id}"
+    def upload(self, name, photo_id, data=None):
+        key = f"uploads/{name}/{photo_id}"
         self.put_object("b", key, data or photo((400, 300)))
         with mock.patch("builtins.print"), mock.patch("time.sleep"):
             processor.process_upload(self, "b", key)
