@@ -2,33 +2,60 @@
 <html lang="nl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#ffffff">
     <title>ARTware beheer</title>
-    <link rel="icon" href="data:,">
+    <link rel="icon" href="/logo.png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display&family=Inter:wght@400;500&display=swap">
     <link rel="stylesheet" href="/app.css">
     <script type="module" src="/app.js"></script>
 </head>
 <body data-photos-url="{{photos_url}}" data-can-edit="{{can_edit}}">
+    <!-- Bootstrap Icons 1.11.3, MIT -->
+    <svg hidden>
+        <symbol id="i-chevron-left" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"/></symbol>
+        <symbol id="i-plus-lg" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2"/></symbol>
+        <symbol id="i-trash3" viewBox="0 0 16 16"><path d="M6.5 1h3a.5.5 0 0 1 .5.5v1H6v-1a.5.5 0 0 1 .5-.5M11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3A1.5 1.5 0 0 0 5 1.5v1H1.5a.5.5 0 0 0 0 1h.538l.853 10.66A2 2 0 0 0 4.885 16h6.23a2 2 0 0 0 1.994-1.84l.853-10.66h.538a.5.5 0 0 0 0-1zm1.958 1-.846 10.58a1 1 0 0 1-.997.92h-6.23a1 1 0 0 1-.997-.92L3.042 3.5zm-7.487 1a.5.5 0 0 1 .528.47l.5 8.5a.5.5 0 0 1-.998.06L5 5.03a.5.5 0 0 1 .47-.53Zm5.058 0a.5.5 0 0 1 .47.53l-.5 8.5a.5.5 0 1 1-.998-.06l.5-8.5a.5.5 0 0 1 .528-.47M8 4.5a.5.5 0 0 1 .5.5v8.5a.5.5 0 0 1-1 0V5a.5.5 0 0 1 .5-.5"/></symbol>
+        <symbol id="i-arrow-counterclockwise" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466"/></symbol>
+        <symbol id="i-x-lg" viewBox="0 0 16 16"><path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/></symbol>
+        <symbol id="i-box-arrow-up-right" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5"/><path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0z"/></symbol>
+    </svg>
     <p class="environment">{{environment}}</p>
-    <header>
-        <a id="back" class="back" href="#" hidden>‹ Galerijen</a>
-        <h1 id="title" tabindex="-1">Galerijen</h1>
-        <p id="count"></p>
-        <button id="add" class="button" type="button" hidden>Foto's toevoegen</button>
-        <input id="files" type="file" accept="image/*,.heic,.heif" multiple hidden>
+    <nav class="navbar bg-white" aria-label="Beheer">
+        <div class="container-lg">
+            <a class="navbar-brand" href="#"><img src="/logo.png" alt="ARTware beheer, naar alle galerijen" width="94" height="52"></a>
+            <a class="btn btn-link" href="https://artware.be" target="_blank" rel="noopener">Website bekijken <svg class="icon" aria-hidden="true"><use href="#i-box-arrow-up-right"/></svg></a>
+        </div>
+    </nav>
+    <header class="page-head">
+        <div class="container-lg">
+            <a id="back" class="back" href="#" hidden><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg><span id="back-text">Galerijen</span></a>
+            <div class="page-title">
+                <div>
+                    <h1 id="title" tabindex="-1">Galerijen</h1>
+                    <p id="count"></p>
+                </div>
+                <button id="add" class="btn btn-primary btn-lg" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-plus-lg"/></svg> Foto's toevoegen</button>
+            </div>
+            <input id="files" type="file" accept="image/*,.heic,.heif" multiple hidden>
+        </div>
     </header>
-    <section id="uploads" class="uploads" aria-label="Foto's toevoegen" hidden></section>
-    <div id="undo" class="undo" role="status" hidden></div>
-    <main id="content"></main>
-    <p id="to-deleted" class="to-deleted" hidden><a>Verwijderde foto's</a></p>
+    <div class="container-lg page">
+        <section id="uploads" class="uploads" aria-label="Foto's toevoegen" hidden></section>
+        <main id="content"></main>
+        <p id="to-deleted" class="to-deleted" hidden><a class="btn btn-outline-primary"><svg class="icon" aria-hidden="true"><use href="#i-trash3"/></svg> Verwijderde foto's</a></p>
+    </div>
     <footer>
-        <span>{{user}}</span>
-        <form method="post" action="/logout"><button class="link">Afmelden</button></form>
+        <div class="container-lg">
+            <span>{{user}}</span>
+            <form method="post" action="/logout"><button class="btn btn-link">Afmelden</button></form>
+        </div>
     </footer>
+    <div id="undo" class="undo" role="status" hidden></div>
     <dialog id="viewer" aria-label="Foto">
-        <button id="close" type="button" aria-label="Sluiten">×</button>
+        <button id="close" type="button" aria-label="Sluiten"><svg class="icon" aria-hidden="true"><use href="#i-x-lg"/></svg></button>
         <img id="photo" alt="">
         <div id="viewer-actions" class="viewer-actions" hidden></div>
     </dialog>

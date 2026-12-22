@@ -14,7 +14,10 @@ ASSETS = {
     "/app.css": "text/css; charset=utf-8",
     "/app.js": "text/javascript; charset=utf-8",
     "/upload.js": "text/javascript; charset=utf-8",
+    "/logo.png": "image/png",
 }
+# The only file from elsewhere besides the fonts; the pages also check its hash.
+BOOTSTRAP = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
 GALLERIES = {"process", "witteklei", "grijzeklei", "zwarteklei", "rodeklei"}
 MAX_PHOTOS = 50  # per batch
 LOGIN_MESSAGES = {
@@ -67,8 +70,8 @@ def respond(config, status, body="", content_type="text/plain; charset=utf-8", h
     bucket_url = config.storage.url if config.storage else ""
     csp = "; ".join([
         "default-src 'none'",
-        f"img-src {config.photos_url} data: blob: {bucket_url}".strip(),
-        "style-src 'self' https://fonts.googleapis.com",
+        f"img-src 'self' {config.photos_url} data: blob: {bucket_url}".strip(),
+        f"style-src 'self' {BOOTSTRAP} https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
         "script-src 'self'",
         f"connect-src 'self' {bucket_url}".strip(),
@@ -183,8 +186,11 @@ def handle(event, config):
         return respond(config, 403, "Forbidden")
 
     if method == "GET" and path in ASSETS:
-        body = (STATIC / path[1:]).read_text(encoding="utf-8")
-        return respond(config, 200, body, ASSETS[path], {"cache-control": "no-cache"})
+        content = (STATIC / path[1:]).read_bytes()
+        if ASSETS[path].startswith("image/"):
+            response = respond(config, 200, base64.b64encode(content).decode(), ASSETS[path], {"cache-control": "max-age=86400"})
+            return {**response, "isBase64Encoded": True}
+        return respond(config, 200, content.decode(), ASSETS[path], {"cache-control": "no-cache"})
 
     if route == "GET /login":
         url, login_cookie = auth.start_login(config)

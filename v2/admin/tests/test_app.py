@@ -1,3 +1,4 @@
+import base64
 import dataclasses
 import io
 import json
@@ -116,6 +117,17 @@ class PageTest(unittest.TestCase):
     def test_login_message_never_echoes_the_address(self):
         self.assertIn("geen toegang", request("/", query={"login": "denied"})["body"])
         self.assertNotIn("<script>", request("/", query={"login": "<script>"})["body"])
+
+    def test_logo_is_served_as_an_image(self):
+        response = request("/logo.png")
+        self.assertEqual(response["headers"]["content-type"], "image/png")
+        self.assertTrue(response["isBase64Encoded"])
+        self.assertTrue(base64.b64decode(response["body"]).startswith(b"\x89PNG"))
+
+    def test_bootstrap_is_allowed_and_checked(self):
+        response = request("/")
+        self.assertIn(main.BOOTSTRAP, response["headers"]["content-security-policy"])
+        self.assertIn(f'href="{main.BOOTSTRAP}" integrity="sha384-', response["body"])
 
     def test_actions_from_other_websites_are_refused(self):
         self.assertEqual(request("/logout", "POST")["statusCode"], 403)

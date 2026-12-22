@@ -31,15 +31,28 @@ function thumbnail(photo) {
     return element('img', { loading: 'lazy', alt: '', src: `${PHOTOS_URL}/${photo.thumb}` });
 }
 
+function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    use.setAttribute('href', `#i-${name}`);
+    svg.append(use);
+    return svg;
+}
+
 const countText = number => (number === 1 ? '1 foto' : `${number} foto's`);
 
 function overview() {
     return element('div', { className: 'galleries' }, ...Object.entries(GALLERIES).map(([name, title]) => {
         const photos = galleries[name] ?? [];
-        return element('a', { className: 'gallery', href: `#${name}` },
+        const link = element('a', { className: 'gallery', href: `#${name}` },
             photos.length ? thumbnail(photos[0]) : element('div', { className: 'empty' }),
-            element('h2', { textContent: title }),
-            element('p', { textContent: countText(photos.length) }));
+            element('div', { className: 'label' },
+                element('h2', { textContent: title }),
+                element('p', { textContent: countText(photos.length) })));
+        link.dataset.clay = name; // its color, see app.css
+        return link;
     }));
 }
 
@@ -67,7 +80,8 @@ function draw() {
     byId('count').textContent = name && !deleted ? countText((galleries[name] ?? []).length) : '';
     byId('back').hidden = !name;
     byId('back').href = deleted ? `#${name}` : '#';
-    byId('back').textContent = deleted ? `‹ ${title}` : '‹ Galerijen';
+    byId('back-text').textContent = deleted ? title : 'Galerijen';
+    document.body.dataset.clay = name;
     byId('to-deleted').hidden = !canEdit || !name || deleted;
     byId('to-deleted').firstElementChild.href = `#${name}/${DELETED}`;
     updateAddButton();
@@ -126,14 +140,16 @@ async function change(action, name, id) {
 function offerDelete(photo) {
     const actions = byId('viewer-actions');
     actions.hidden = !canEdit;
-    actions.replaceChildren(button('Verwijderen', 'link', () => confirmDelete(photo)));
+    const remove = button(' Verwijderen', 'btn btn-outline-light', () => confirmDelete(photo));
+    remove.prepend(icon('trash3'));
+    actions.replaceChildren(remove);
 }
 
 function confirmDelete(photo) {
     const { name } = shown;
     const question = element('p', { textContent: 'Deze foto van de website halen?' });
     question.setAttribute('role', 'status');
-    const confirm = button('Ja, verwijderen', 'button', async () => {
+    const confirm = button('Ja, verwijderen', 'btn btn-danger', async () => {
         confirm.disabled = cancel.disabled = true;
         confirm.textContent = 'Bezig…';
         try {
@@ -149,7 +165,7 @@ function confirmDelete(photo) {
         draw();
         if (shown.name === name) offerUndo(name, photo.id);
     });
-    const cancel = button('Annuleren', 'link', () => offerDelete(photo));
+    const cancel = button('Annuleren', 'btn btn-outline-light', () => offerDelete(photo));
     byId('viewer-actions').replaceChildren(question, confirm, cancel);
     cancel.focus();
 }
@@ -161,7 +177,7 @@ function hideUndo() {
 
 function offerUndo(name, id) {
     const text = element('span', { textContent: 'De foto is verwijderd.' });
-    const undo = button('Ongedaan maken', 'link', async () => {
+    const undo = button('Ongedaan maken', 'btn btn-link', async () => {
         undo.disabled = true;
         try {
             await change('restore', name, id);
@@ -201,7 +217,7 @@ async function showDeleted(name) {
 function deletedPhoto(name, photo) {
     const date = new Date(photo.deleted * 1000).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' });
     const text = element('p', { textContent: `Verwijderd op ${date}` });
-    const restore = button('Terugzetten', 'link', async () => {
+    const restore = button('Terugzetten', 'btn btn-outline-primary btn-sm', async () => {
         restore.disabled = true;
         try {
             await change('restore', name, photo.id);
@@ -230,7 +246,7 @@ async function readJson(response) {
 function loadError(retry) {
     return element('div', { className: 'notice' },
         element('p', { textContent: "De foto's kunnen nu niet geladen worden." }),
-        button('Opnieuw proberen', 'retry', retry));
+        button('Opnieuw proberen', 'btn btn-primary', retry));
 }
 
 const fetchGalleries = async () => (await readJson(await fetch('/api/galleries'))).galleries;

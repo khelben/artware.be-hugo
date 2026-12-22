@@ -15,6 +15,7 @@ test photos on a local copy of the website, use the hugo command that it prints.
 (not in git) and the client secret from AWS. The Google client must have
 http://localhost:8000/auth/callback as a redirect URI.
 """
+import base64
 import argparse
 import json
 import secrets
@@ -109,6 +110,8 @@ def make_handler(login, photos, signed_in):
             }, config)
 
             body = result["body"].encode()
+            if result.get("isBase64Encoded"):
+                body = base64.b64decode(body)
             self.send_response(result["statusCode"])
             for name, value in result["headers"].items():
                 self.send_header(name, value)

@@ -70,7 +70,7 @@ export function createUploader({ panel, element, countText, onActiveChange, onLi
         item.bar = element('progress', { max: 1, value: 0, hidden: true });
         item.bar.setAttribute('aria-label', `Voortgang van ${file.name}`);
         item.text = element('div', { className: 'state' });
-        item.retry = button('Opnieuw', 'link', () => retry(item));
+        item.retry = button('Opnieuw', 'btn btn-outline-primary btn-sm', () => retry(item));
         item.retry.hidden = true;
         item.row = element('li', {}, image,
             element('div', { className: 'info' }, element('div', { className: 'name', textContent: file.name }), item.bar, item.text),
@@ -118,8 +118,8 @@ export function createUploader({ panel, element, countText, onActiveChange, onLi
         batch.summary = element('p', { textContent: "De foto's komen meteen op artware.be." });
         batch.summary.setAttribute('role', 'status');
         batch.actions = element('div', { className: 'actions' },
-            ...(usable ? [button('Uploaden', 'button', start)] : []),
-            button('Annuleren', 'link', close));
+            ...(usable ? [button('Uploaden', 'btn btn-primary', start)] : []),
+            button('Annuleren', 'btn btn-link', close));
         const parts = [batch.heading, batch.summary];
         if (files.length > MAX_PHOTOS) {
             parts.push(element('p', { textContent: `Je koos ${files.length} foto's. Alleen de eerste ${MAX_PHOTOS} worden toegevoegd.` }));
@@ -149,7 +149,7 @@ export function createUploader({ panel, element, countText, onActiveChange, onLi
 
         const finished = !uploading && !processing;
         if (finished !== (batch.actions.childElementCount > 0)) {
-            batch.actions.replaceChildren(...(finished ? [button('Sluiten', 'button', close)] : []));
+            batch.actions.replaceChildren(...(finished ? [button('Sluiten', 'btn btn-primary', close)] : []));
         }
         if (uploading) keepAwake(); else letSleep();
     }
