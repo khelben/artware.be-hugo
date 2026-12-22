@@ -1,6 +1,20 @@
 # artware.be v2: photos on AWS, managed through a web admin
 
-Status: steps 1 (storage), 2 (website) and 3 (admin, viewing, at https://admin.artware.be) are live. Next is step 4, upload. To run the admin app locally, use `python3 v2/admin/dev_server.py`.
+## Status (2026-12-22)
+
+| Step | Status |
+|---|---|
+| 1. Storage | Done: S3, CloudFront and the budget alarm are live, with all 126 photos |
+| 2. Website | Done: artware.be loads its galleries from AWS |
+| 3. Admin, viewing | Done: https://admin.artware.be, with Google login |
+| 4. Admin, upload | Next, not started |
+| 5. Admin, delete and restore | Not started |
+| 6. Handover | Not started, except the budget alarm |
+| 7. Clean up | Not started; the old photos and `add-slides.sh` are still in git |
+
+- **Adding photos:** not possible in the admin app until step 4. `add-slides.sh` no longer changes the live site.
+- **Going back:** the tag `v1` marks the old site. `git revert -m 1 517b844` on `main` restores it.
+- **Running the admin app locally:** `python3 v2/admin/dev_server.py`; the options are described at the top of that file.
 
 ## Goal
 
@@ -95,5 +109,10 @@ API Gateway and one Lambda serve the admin page and its data, in plain HTML and 
 
 ## To arrange
 
-- Before step 1: AWS account access, and optionally a DNS name for the photos.
-- Before step 3: a Google OAuth client in the Workspace, and a DNS record for `admin.artware.be`.
+Nothing is needed for step 4. Optional: a DNS name for the photos, such as `photos.artware.be`.
+
+Keep these at EasyHost, which manages the DNS:
+
+- the `admin` CNAME record, which points to the admin app
+- the `_ac4bc….admin` CNAME record, which AWS needs to renew the HTTPS certificate
+- DNSSEC off: an outdated key at the .be registry made the site unreachable for many visitors
