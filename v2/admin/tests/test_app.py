@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import sys
 import time
@@ -20,12 +21,13 @@ CONFIG = main.Config(
 )
 
 
-def request(path, method="GET", cookies=(), query=None, origin=None, config=CONFIG):
+def request(path, method="GET", cookies=(), query=None, origin=None, config=CONFIG, body=None):
     return main.handle({
         "rawPath": path,
         "queryStringParameters": query,
         "cookies": list(cookies),
         "headers": {"origin": origin} if origin else {},
+        "body": body,
         "requestContext": {"http": {"method": method}},
     }, config)
 
@@ -124,6 +126,58 @@ class PageTest(unittest.TestCase):
         with mock.patch.object(main, "fetch_galleries", side_effect=OSError), mock.patch("builtins.print"):
             response = request("/api/galleries", cookies=[session_for("an@example.com")])
         self.assertEqual(response["statusCode"], 502)
+
+
+class UploadTest(unittest.TestCase):
+    def setUp(self):
+        import boto3
+        import storage
+
+        session = boto3.Session(aws_access_key_id="x", aws_secret_access_key="x")
+        self.storage = storage.Storage("bucket", "eu-central-1", session)
+        self.config = dataclasses.replace(CONFIG, storage=self.storage)
+
+    def start(self, body, signed_in=True, origin=CONFIG.base_url):
+        cookies = [session_for("an@example.com")] if signed_in else []
+        return request("/api/uploads", "POST", cookies, origin=origin, config=self.config, body=body)
+
+    def test_links_accept_one_photo_in_the_chosen_gallery(self):
+        response = self.start(json.dumps({"gallery": "witteklei", "count": 3}))
+        uploads = json.loads(response["body"])["uploads"]
+        ids = [u["id"] for u in uploads]
+        self.assertEqual(ids, sorted(set(ids)))
+        for upload in uploads:
+            self.assertEqual(upload["url"], "https://bucket.s3.eu-central-1.amazonaws.com/")
+            self.assertEqual(upload["fields"]["key"], f"uploads/witteklei/{upload['id']}")
+            policy = json.loads(auth._b64decode(upload["fields"]["policy"].rstrip("=")))
+            self.assertIn(["content-length-range", 1, 40 * 1024 * 1024], policy["conditions"])
+        self.assertIn(self.storage.url, response["headers"]["content-security-policy"])
+
+    def test_invalid_requests(self):
+        for body in (
+            None, "x", "[]", "{}", '{"gallery": "other", "count": 1}', '{"gallery": [], "count": 1}',
+            '{"gallery": "process", "count": 0}', '{"gallery": "process", "count": 51}',
+            '{"gallery": "process", "count": true}',
+        ):
+            with self.subTest(body):
+                self.assertEqual(self.start(body)["statusCode"], 400)
+
+    def test_only_signed_in_users_of_this_site(self):
+        body = '{"gallery": "process", "count": 1}'
+        self.assertEqual(self.start(body, signed_in=False)["statusCode"], 401)
+        self.assertEqual(self.start(body, origin="https://evil.test")["statusCode"], 403)
+
+    def test_statuses(self):
+        import storage
+
+        ids = storage.new_ids(2)
+        cookies = [session_for("an@example.com")]
+        with mock.patch.object(self.storage, "_status", return_value={"state": "done"}):
+            good = request("/api/uploads", cookies=cookies, query={"ids": ",".join(ids)}, config=self.config)
+        self.assertEqual(json.loads(good["body"])["statuses"], {i: {"state": "done"} for i in ids})
+        for bad in ({}, {"ids": "../gallery"}, {"ids": ",".join(ids * 30)}):
+            response = request("/api/uploads", cookies=cookies, query=bad, config=self.config)
+            self.assertEqual(response["statusCode"], 400)
 
 
 if __name__ == "__main__":

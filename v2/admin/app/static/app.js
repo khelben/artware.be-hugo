@@ -1,3 +1,5 @@
+import { createUploader } from './upload.js';
+
 // Same order as on the website.
 const GALLERIES = {
     process: 'Proces',
@@ -10,6 +12,7 @@ const PHOTOS_URL = document.body.dataset.photosUrl;
 const byId = id => document.getElementById(id);
 const content = byId('content');
 const viewer = byId('viewer');
+const canUpload = document.body.dataset.canUpload === 'yes';
 
 let galleries = null;
 let shown = null; // the gallery on screen; '' is the overview
@@ -47,6 +50,20 @@ function photoGrid(name) {
     }));
 }
 
+// Draw the current gallery or the overview.
+function draw() {
+    const photos = galleries[shown] ?? [];
+    byId('title').textContent = shown ? GALLERIES[shown] : 'Galerijen';
+    byId('count').textContent = shown ? countText(photos.length) : '';
+    byId('back').hidden = !shown;
+    updateAddButton();
+    content.replaceChildren(shown ? photoGrid(shown) : overview());
+}
+
+function updateAddButton() {
+    byId('add').hidden = !canUpload || !shown || uploader.isActive();
+}
+
 // The address decides what is shown (#gallery/photo), so the phone's back button works.
 function render() {
     if (!galleries) return;
@@ -56,10 +73,7 @@ function render() {
     if (name !== shown) {
         const firstRender = shown === null;
         shown = name;
-        byId('title').textContent = name ? GALLERIES[name] : 'Galerijen';
-        byId('count').textContent = name ? countText((galleries[name] ?? []).length) : '';
-        byId('back').hidden = !name;
-        content.replaceChildren(name ? photoGrid(name) : overview());
+        draw();
         if (!firstRender) {
             scrollTo(0, 0);
             byId('title').focus({ preventScroll: true });
@@ -77,13 +91,20 @@ function render() {
     }
 }
 
+async function fetchGalleries() {
+    const response = await fetch('/api/galleries');
+    if (response.status === 401) {
+        location.reload(); // session expired: shows the login page
+        return new Promise(() => {});
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return (await response.json()).galleries;
+}
+
 async function load() {
     content.replaceChildren(element('p', { className: 'notice', textContent: "Foto's laden…" }));
     try {
-        const response = await fetch('/api/galleries');
-        if (response.status === 401) return location.reload(); // session expired: shows the login page
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        ({ galleries } = await response.json());
+        galleries = await fetchGalleries();
     } catch (error) {
         console.error(error);
         const retry = element('button', { className: 'retry', type: 'button', textContent: 'Opnieuw proberen' });
@@ -94,6 +115,27 @@ async function load() {
     }
     render();
 }
+
+const uploader = createUploader({
+    panel: byId('uploads'),
+    element,
+    countText,
+    onActiveChange: updateAddButton,
+    async onLive() {
+        try {
+            galleries = await fetchGalleries();
+            draw();
+        } catch (error) {
+            console.error(error); // the photos are live; the list updates on the next visit
+        }
+    },
+});
+byId('add').addEventListener('click', () => byId('files').click());
+byId('files').addEventListener('change', event => {
+    const files = [...event.target.files];
+    event.target.value = ''; // so that choosing the same photo again also works
+    if (files.length) uploader.review(shown, GALLERIES[shown], files);
+});
 
 byId('close').addEventListener('click', () => viewer.close());
 viewer.addEventListener('close', () => {

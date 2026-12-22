@@ -36,7 +36,7 @@ All assets go through the Hugo asset pipeline (`resources.Get`, `resources.Match
 
 ### Gallery photos on AWS (v2)
 
-The live site loads gallery photos from S3/CloudFront, not from `assets/images/gallery/`. Those copies and `add-slides.sh` are kept only to be able to go back to the old way of working. See `v2/README.md` for the design, the CDK stack (`v2/infra`) and the admin app (`v2/admin`; tests: `python3 -m unittest discover -s v2/admin/tests`).
+The live site loads gallery photos from S3/CloudFront, not from `assets/images/gallery/`. Those copies and `add-slides.sh` are kept only to be able to go back to the old way of working. See `v2/README.md` for the design, the CDK stacks (`v2/infra`), the photo processing (`v2/processor`) and the admin app (`v2/admin`; tests, with `v2/.venv/bin/python`: `-m unittest discover -s v2/admin/tests` and `-s v2/processor/tests`).
 
 ### Adding new slides (old way, does not change the live site)
 

@@ -2,6 +2,7 @@
   "name": "artware-infra",
   "private": true,
   "scripts": {
+    "build": "../processor/build.sh",
     "check": "tsc --noEmit",
     "synth": "cdk synth --strict --quiet",
     "diff": "cdk diff --profile recipes",

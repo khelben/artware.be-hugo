@@ -7,14 +7,14 @@
 | 1. Storage | Done: S3, CloudFront and the budget alarm are live, with all 126 photos |
 | 2. Website | Done: artware.be loads its galleries from AWS |
 | 3. Admin, viewing | Done: https://admin.artware.be, with Google login |
-| 4. Admin, upload | Next, not started |
+| 4. Admin, upload | Built and running in the test environment; not on production yet |
 | 5. Admin, delete and restore | Not started |
 | 6. Handover | Not started, except the budget alarm |
 | 7. Clean up | Not started; the old photos and `add-slides.sh` are still in git |
 
 - **Adding photos:** not possible in the admin app until step 4. `add-slides.sh` no longer changes the live site.
 - **Going back:** the tag `v1` marks the old site. `git revert -m 1 517b844` on `main` restores it.
-- **Running the admin app locally:** `python3 v2/admin/dev_server.py`; the options are described at the top of that file.
+- **Running the admin app locally:** `python3 v2/admin/dev_server.py`; the options are described at the top of that file. See also Test environment.
 
 ## Goal
 
@@ -58,9 +58,22 @@ A list of galleries with photo counts, then a thumbnail grid in the same order a
 
 1. The person picks a gallery and one or more photos.
 2. The browser uploads straight to a private S3 location through short-lived links.
-3. The Lambda fixes the rotation, limits the size, adds the watermark, makes a thumbnail and updates `gallery.json`.
+3. A second Lambda (`processor/`) fixes the rotation, limits the size to 2048 pixels, removes metadata such as the location, adds the watermark, makes a thumbnail and updates `gallery.json`. It accepts HEIC.
+
+New photos come first in the clay galleries and last in `process`. Originals are kept privately for 30 days.
 
 Progress shown: upload (real progress bar per photo) → processing ("3 of 5") → live. The page must stay open during the upload only. If one photo fails, the others continue.
+
+### Test environment
+
+The stack `ArtwareStorageTest` is a separate copy with its own bucket, CloudFront address and processing, so test photos never reach artware.be. The admin app for it runs on your own computer:
+
+```bash
+python3 -m venv v2/.venv && v2/.venv/bin/pip install -r v2/requirements-dev.txt   # once
+v2/.venv/bin/python v2/admin/dev_server.py --test --lan
+```
+
+The command prints how to run a local copy of the website with the test photos. Before deploying, build the processing Lambda with `v2/processor/build.sh`. Deploy to test with `npx cdk deploy ArtwareStorageTest --exclusively --profile recipes`.
 
 ### Delete and restore
 

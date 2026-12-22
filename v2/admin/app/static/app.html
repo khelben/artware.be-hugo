@@ -10,12 +10,16 @@
     <link rel="stylesheet" href="/app.css">
     <script type="module" src="/app.js"></script>
 </head>
-<body data-photos-url="{{photos_url}}">
+<body data-photos-url="{{photos_url}}" data-can-upload="{{can_upload}}">
+    <p class="environment">{{environment}}</p>
     <header>
         <a id="back" class="back" href="#" hidden>‹ Galerijen</a>
         <h1 id="title" tabindex="-1">Galerijen</h1>
         <p id="count"></p>
+        <button id="add" class="button" type="button" hidden>Foto's toevoegen</button>
+        <input id="files" type="file" accept="image/*,.heic,.heif" multiple hidden>
     </header>
+    <section id="uploads" class="uploads" aria-label="Foto's toevoegen" hidden></section>
     <main id="content" aria-live="polite"></main>
     <footer>
         <span>{{user}}</span>
