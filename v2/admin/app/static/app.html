@@ -37,6 +37,7 @@
                     <h1 id="title" tabindex="-1">Galerijen</h1>
                     <p id="count"></p>
                 </div>
+                <button id="sort" class="btn" type="button" hidden>Volgorde wijzigen</button>
                 <button id="add" class="btn btn-primary btn-lg" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-plus-lg"/></svg> Foto's toevoegen</button>
             </div>
             <input id="files" type="file" accept="image/*,.heic,.heif" multiple hidden>
@@ -44,6 +45,7 @@
     </header>
     <div class="container-lg page">
         <section id="uploads" class="uploads" aria-label="Foto's toevoegen" hidden></section>
+        <p id="sort-help" class="sort-help" role="status" hidden></p>
         <main id="content"></main>
         <p id="to-deleted" class="to-deleted" hidden><a class="btn btn-outline-primary"><svg class="icon" aria-hidden="true"><use href="#i-trash3"/></svg> Verwijderde foto's</a></p>
     </div>
@@ -53,6 +55,10 @@
             <form method="post" action="/logout"><button class="btn btn-link">Afmelden</button></form>
         </div>
     </footer>
+    <div id="sort-actions" class="bottom-bar" hidden>
+        <button id="sort-save" class="btn btn-primary btn-lg" type="button">Volgorde bewaren</button>
+        <button id="sort-cancel" class="btn btn-link" type="button">Annuleren</button>
+    </div>
     <div id="undo" class="undo" role="status" hidden></div>
     <dialog id="viewer" aria-label="Foto">
         <button id="close" type="button" aria-label="Sluiten"><svg class="icon" aria-hidden="true"><use href="#i-x-lg"/></svg></button>

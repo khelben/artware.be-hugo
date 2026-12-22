@@ -27,6 +27,36 @@ def insert(name, photos, photo):
     return photos[:position] + [photo] + photos[position:]
 
 
+def restore(name, photos, photo, order):
+    """Put a deleted photo back in its place; order holds the ids at the time it was deleted."""
+    ids = [other["id"] for other in photos]
+    never_sorted = all(i == sorted(i, reverse=name not in OLDEST_FIRST) for i in (ids, order))
+    if photo["id"] in ids or photo["id"] not in order or never_sorted:
+        return insert(name, photos, photo)
+    # Sorted by hand: go back next to the nearest neighbor that is still there.
+    place = order.index(photo["id"])
+    for other in order[place + 1:]:
+        if other in ids:
+            return photos[:ids.index(other)] + [photo] + photos[ids.index(other):]
+    for other in reversed(order[:place]):
+        if other in ids:
+            return photos[:ids.index(other) + 1] + [photo] + photos[ids.index(other) + 1:]
+    return insert(name, photos, photo)
+
+
+def reorder(name, photos, ids):
+    """Put the photos in the order of ids.
+
+    Photos that were deleted in the meantime stay away, and photos that were added in the
+    meantime get the place of a new photo.
+    """
+    present = {photo["id"]: photo for photo in photos}
+    ordered = [present.pop(photo_id) for photo_id in ids if photo_id in present]
+    for photo in present.values():
+        ordered = insert(name, ordered, photo)
+    return ordered
+
+
 def remove(photos, photo_id):
     return [photo for photo in photos if photo["id"] != photo_id]
 

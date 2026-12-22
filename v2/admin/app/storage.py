@@ -77,12 +77,16 @@ class Storage:
             self.s3.delete_object(Bucket=self.bucket, Key=key)
 
     def delete(self, name, photo_id, user):
-        photo = next((p for p in self.galleries()[name] if p["id"] == photo_id), None)
+        photos = self.galleries()[name]
+        photo = next((p for p in photos if p["id"] == photo_id), None)
         if photo:
             folder = f"deleted/{name}/{photo_id}"
             self._copy(f"public/{photo['src']}", f"{folder}/photo.jpg")
             self._copy(f"public/{photo['thumb']}", f"{folder}/thumb.jpg")
-            record = {"photo": photo, "deleted": int(time.time()), "by": user}
+            record = {
+                "photo": photo, "deleted": int(time.time()), "by": user,
+                "order": [p["id"] for p in photos],
+            }
             self.s3.put_object(
                 Bucket=self.bucket, Key=f"{folder}/record.json",
                 Body=json.dumps(record).encode(), ContentType="application/json",
@@ -128,10 +132,16 @@ class Storage:
         self._copy(f"{folder}/photo.jpg", f"public/{photo['src']}")
         self._copy(f"{folder}/thumb.jpg", f"public/{photo['thumb']}")
         galleries = gallery.update(
-            self.s3, self.bucket, name, lambda photos: gallery.insert(name, photos, photo)
+            self.s3, self.bucket, name,
+            lambda photos: gallery.restore(name, photos, photo, record.get("order", [])),
         )
         self._forget(*(f"{folder}/{file}" for file in ("record.json", "photo.jpg", "thumb.jpg")))
         return galleries
+
+    def reorder(self, name, ids):
+        return gallery.update(
+            self.s3, self.bucket, name, lambda photos: gallery.reorder(name, photos, ids)
+        )
 
     def deleted(self, name):
         """The deleted photos of one gallery, last deleted first."""

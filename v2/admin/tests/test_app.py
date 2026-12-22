@@ -218,6 +218,43 @@ class DeleteTest(unittest.TestCase):
                 self.assertEqual(self.shown(), self.ids)
                 self.assertEqual(set(self.s3.objects), set(self.before))
 
+    def order(self, ids, gallery="witteklei", **options):
+        with mock.patch("builtins.print"):
+            return request("/api/order", "POST", options.get("cookies", [session_for("an@example.com")]),
+                           origin=options.get("origin", CONFIG.base_url), config=self.config,
+                           body=json.dumps({"gallery": gallery, "ids": ids}))
+
+    def test_photos_can_be_reordered(self):
+        new, b, a = self.ids
+        response = self.order([a, new, b])
+        self.assertEqual(response["statusCode"], 200)
+        self.assertEqual([p["id"] for p in json.loads(response["body"])["galleries"]["witteklei"]], [a, new, b])
+        self.assertEqual(self.shown(), [a, new, b])
+        self.assertEqual(set(self.s3.objects), set(self.before))
+
+    def test_reordering_keeps_changes_by_others(self):
+        new, b, a = self.ids
+        self.order([a, "slide0009-gone", b])  # one deleted, one added since the page was opened
+        self.assertEqual(self.shown(), [new, a, b])
+
+    def test_restored_photo_returns_to_its_place_in_a_sorted_gallery(self):
+        new, b, a = self.ids
+        order = [b, new, a]
+        self.order(order)
+        for photo_id in order:
+            with self.subTest(photo_id):
+                self.call("delete", photo_id)
+                self.call("restore", photo_id)
+                self.assertEqual(self.shown(), order)
+
+    def test_invalid_and_unauthorized_reordering(self):
+        for ids in ([], None, "a", ["../x"], [1], [self.ids[0]] * 2, ["a"] * 3000):
+            self.assertEqual(self.order(ids)["statusCode"], 400)
+        self.assertEqual(self.order(self.ids[::-1], gallery="other")["statusCode"], 400)
+        self.assertEqual(self.order(self.ids[::-1], cookies=[])["statusCode"], 401)
+        self.assertEqual(self.order(self.ids[::-1], origin="https://evil.test")["statusCode"], 403)
+        self.assertEqual(self.shown(), self.ids)
+
     def test_interrupted_delete_leaves_the_gallery_intact(self):
         self.s3.fail_on = "put public/gallery.json"
         with self.assertRaises(RuntimeError):
